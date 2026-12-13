@@ -32,6 +32,8 @@ export function toItemDto(row: ItemDetail): ItemDto {
     location,
     path: row.path,
     manufactureYear: row.manufactureYear,
+    invoiceSupplier: row.invoiceSupplier,
+    invoiceNumber: row.invoiceNumber,
     registeredOn: row.registeredOn,
     purchasePrice: row.purchasePrice,
     warrantyUntil: row.warrantyUntil,

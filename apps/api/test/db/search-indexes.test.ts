@@ -10,6 +10,8 @@ const TRIGRAM_INDEXES: [table: string, column: string, index: string][] = [
   ['items', 'code', 'items_code_trgm_idx'],
   ['items', 'serial_number', 'items_serial_number_trgm_idx'],
   ['items', 'model', 'items_model_trgm_idx'],
+  ['items', 'invoice_supplier', 'items_invoice_supplier_trgm_idx'],
+  ['items', 'invoice_number', 'items_invoice_number_trgm_idx'],
   ['item_external_ids', 'value', 'item_external_ids_value_trgm_idx'],
   ['manufacturers', 'name', 'manufacturers_name_trgm_idx'],
   ['locations', 'name', 'locations_name_trgm_idx'],

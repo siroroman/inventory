@@ -58,6 +58,27 @@ describe('createItemBody', () => {
     }
   });
 
+  it('takes the invoice supplier and number as trimmed text, or null', () => {
+    expect(createItemBody.parse({ ...base, invoiceSupplier: ' Gastro Servis ', invoiceNumber: ' FA-1 ' })).toEqual({
+      ...base,
+      invoiceSupplier: 'Gastro Servis',
+      invoiceNumber: 'FA-1',
+    });
+    expect(createItemBody.parse({ ...base, invoiceSupplier: null, invoiceNumber: null })).toMatchObject({
+      invoiceSupplier: null,
+      invoiceNumber: null,
+    });
+    for (const body of [
+      { invoiceSupplier: '' },
+      { invoiceNumber: '  ' },
+      { invoiceSupplier: 's'.repeat(201) },
+      { invoiceNumber: 'n'.repeat(61) },
+      { invoiceNumber: 123 },
+    ]) {
+      expect(createItemBody.safeParse({ ...base, ...body }).success, JSON.stringify(body)).toBe(false);
+    }
+  });
+
   it('does not need a location: missing or null means none yet', () => {
     expect(createItemBody.parse({ name: 'Váha' })).toEqual({ name: 'Váha' });
     expect(createItemBody.parse({ name: 'Váha', locationId: null })).toEqual({ name: 'Váha', locationId: null });

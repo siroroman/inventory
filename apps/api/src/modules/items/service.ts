@@ -63,6 +63,9 @@ export type CreateItemInput = {
   model?: string | null;
   serialNumber?: string | null;
   manufactureYear?: number | null;
+  /** The invoice the item was bought on. */
+  invoiceSupplier?: string | null;
+  invoiceNumber?: string | null;
   registeredOn?: string | null;
   /** CZK. */
   purchasePrice?: number | null;
@@ -88,6 +91,8 @@ const AUDITED = [
   'model',
   'serialNumber',
   'manufactureYear',
+  'invoiceSupplier',
+  'invoiceNumber',
   'registeredOn',
   'purchasePrice',
   'warrantyUntil',
@@ -297,6 +302,8 @@ export function createItemService({ repos, transact, now = () => new Date() }: I
           model: input.model ?? null,
           serialNumber: input.serialNumber ?? null,
           manufactureYear: input.manufactureYear ?? null,
+          invoiceSupplier: input.invoiceSupplier ?? null,
+          invoiceNumber: input.invoiceNumber ?? null,
           registeredOn: input.registeredOn ?? null,
           purchasePrice: input.purchasePrice ?? null,
           warrantyUntil: input.warrantyUntil ?? null,

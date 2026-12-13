@@ -79,6 +79,25 @@ describe('GET /items', () => {
     }
   });
 
+  it('finds an item by its invoice supplier or number, ignoring case and diacritics', async () => {
+    const { read } = await setup();
+    const loc = await insertLocation(db().app, { name: 'Sklad' });
+    await insertItem(db().app, {
+      name: 'Konvektomat',
+      locationId: loc.id,
+      invoiceSupplier: 'Gastro Žďár s.r.o.',
+      invoiceNumber: 'FA-2024-0117',
+    });
+    await insertItem(db().app, { name: 'Váha', locationId: loc.id, invoiceSupplier: 'Metrologie', invoiceNumber: 'FA-2023-9' });
+
+    for (const q of ['zdar', 'GASTRO', 'fa-2024', '0117']) {
+      const body = await expectJson(await read.get(`/items?q=${encodeURIComponent(q)}`), 200, itemListSchema);
+      expect(body.items.map((i) => i.name), q).toEqual(['Konvektomat']);
+    }
+    const both = await expectJson(await read.get('/items?q=fa-202'), 200, itemListSchema);
+    expect(both.items.map((i) => i.name)).toEqual(['Konvektomat', 'Váha']);
+  });
+
   it('finds an item by any of its external IDs', async () => {
     const { read, write } = await setup();
     const loc = await insertLocation(db().app, { name: 'Sklad' });
@@ -298,6 +317,8 @@ describe('GET /items/{id}', () => {
         model: 'iCombi Pro',
         serialNumber: 'SN-1',
         manufactureYear: 2019,
+        invoiceSupplier: 'Gastro Servis s.r.o.',
+        invoiceNumber: 'FA-2019-0420',
         registeredOn: '2020-01-15',
         purchasePrice: 144902.5,
         warrantyUntil: '2022-01-15',
@@ -322,6 +343,8 @@ describe('GET /items/{id}', () => {
       location: { id: kuchyne.id, name: 'Kuchyně' },
       path: [{ name: 'Praha' }, { name: 'Kuchyně' }],
       manufactureYear: 2019,
+      invoiceSupplier: 'Gastro Servis s.r.o.',
+      invoiceNumber: 'FA-2019-0420',
       registeredOn: '2020-01-15',
       purchasePrice: 144902.5,
       warrantyUntil: '2022-01-15',
@@ -366,6 +389,8 @@ describe('POST /items', () => {
       model: null,
       serialNumber: null,
       manufactureYear: null,
+      invoiceSupplier: null,
+      invoiceNumber: null,
       purchasePrice: null,
       documentsUrl: null,
       note: null,
@@ -595,6 +620,10 @@ describe('POST /items', () => {
       { ...base, manufactureYear: new Date().getFullYear() + 1 },
       { ...base, purchasePrice: -1 },
       { ...base, purchasePrice: 1.005 },
+      { ...base, invoiceSupplier: '' },
+      { ...base, invoiceNumber: '   ' },
+      { ...base, invoiceSupplier: 'x'.repeat(201) },
+      { ...base, invoiceNumber: 'x'.repeat(61) },
       { ...base, registeredOn: '15. 1. 2020' },
       { ...base, documentsUrl: 'https://evil.example/x' },
       // Zod once let these through and the database CHECK turned them into a 500.
@@ -642,6 +671,25 @@ describe('PATCH /items/{id}', () => {
     expect(changed.purchasePrice).toBe(0.5);
     const cleared = await expectJson(await write.patch(`/items/${row.id}`, { version: 3, purchasePrice: null }), 200, itemSchema);
     expect(cleared.purchasePrice).toBeNull();
+  });
+
+  it('sets, trims, changes and clears the invoice', async () => {
+    const { write } = await setup();
+    const row = await item();
+    const set = await expectJson(
+      await write.patch(`/items/${row.id}`, { version: 1, invoiceSupplier: '  Gastro Servis ', invoiceNumber: 'FA-1' }),
+      200,
+      itemSchema,
+    );
+    expect(set).toMatchObject({ invoiceSupplier: 'Gastro Servis', invoiceNumber: 'FA-1', version: 2 });
+    const changed = await expectJson(await write.patch(`/items/${row.id}`, { version: 2, invoiceNumber: 'FA-2' }), 200, itemSchema);
+    expect(changed).toMatchObject({ invoiceSupplier: 'Gastro Servis', invoiceNumber: 'FA-2' });
+    const cleared = await expectJson(
+      await write.patch(`/items/${row.id}`, { version: 3, invoiceSupplier: null, invoiceNumber: null }),
+      200,
+      itemSchema,
+    );
+    expect(cleared).toMatchObject({ invoiceSupplier: null, invoiceNumber: null });
   });
 
   it('moves the item to another location and changes its manufacturer', async () => {

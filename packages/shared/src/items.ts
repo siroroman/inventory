@@ -57,6 +57,9 @@ const itemFields = {
   model: nullableText(120),
   serialNumber: nullableText(120),
   manufactureYear: manufactureYear.nullable(),
+  /** The invoice the item was bought on: the seller and the invoice number. */
+  invoiceSupplier: nullableText(200),
+  invoiceNumber: nullableText(60),
   registeredOn: isoDate.nullable(),
   purchasePrice: purchasePrice.nullable(),
   warrantyUntil: isoDate.nullable(),
@@ -71,6 +74,8 @@ const itemFields = {
 /** An item's own fields; `itemDetailSchema` (photos.ts) adds the gallery for the detail screen. */
 export const itemSchema = itemListEntrySchema.extend({
   manufactureYear: z.number().int().nullable(),
+  invoiceSupplier: z.string().nullable(),
+  invoiceNumber: z.string().nullable(),
   registeredOn: isoDate.nullable(),
   purchasePrice: z.number().nullable(),
   documentsUrl: z.string().nullable(),
@@ -84,6 +89,8 @@ const optionalItemFields = {
   model: true,
   serialNumber: true,
   manufactureYear: true,
+  invoiceSupplier: true,
+  invoiceNumber: true,
   registeredOn: true,
   purchasePrice: true,
   warrantyUntil: true,
