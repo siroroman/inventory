@@ -175,6 +175,7 @@ export function inventoryRow(over: Record<string, unknown> = {}) {
     // A found item is registered elsewhere until its location is changed (override to say otherwise).
     registeredElsewhere: over.kind === 'elsewhere',
     moved: false,
+    note: null as string | null,
     externalIds: [] as { source: string; value: string }[],
     ...over,
   };

@@ -618,6 +618,7 @@
         "originalCode": "Původní kód",
         "otherExternalIds": "Další externí ID",
         "result": "Výsledek",
+        "note": "Poznámka k inventuře",
         "foundIn": "Lokalita",
         "registeredIn": "Vedeno v",
         "locationCentre": "Středisko lokality",

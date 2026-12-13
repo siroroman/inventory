@@ -34,6 +34,7 @@ function row(over: Partial<InventoryExportRowDto> = {}): InventoryExportRowDto {
     checkedBy: null,
     method: null,
     archived: false,
+    note: null,
     ...over,
   };
 }
@@ -62,6 +63,7 @@ describe('inventory CSV', () => {
       'Původní kód',
       'Další externí ID',
       'Výsledek',
+      'Poznámka k inventuře',
       'Lokalita',
       'Vedeno v',
       'Středisko lokality',
@@ -84,13 +86,14 @@ describe('inventory CSV', () => {
           serialNumber: 'SN-42',
           purchasePrice: 12500.5,
           result: 'found',
+          note: 'Nalezeny 2 ze 3 ks',
           checkedAt: '2026-10-03T07:15:00.000Z',
           checkedBy: person('Roman Siro'),
           method: 'scan',
         }),
       ]),
     );
-    expect(line!.slice(0, 13)).toEqual([
+    expect(line!.slice(0, 14)).toEqual([
       '74',
       '1512',
       'INV-0001',
@@ -101,15 +104,35 @@ describe('inventory CSV', () => {
       'HK-0042',
       'Elektrikář: EL-1, Servis: S-9',
       'Nalezeno',
+      'Nalezeny 2 ze 3 ks',
       'Centrála Hradec Králové › Kancelář',
       'Centrála Hradec Králové › Kancelář',
       '74',
     ]);
-    expect(line![13]).toBe('Roman Siro');
-    expect(line![14]).toMatch(/^3\. 10\. 2026/);
-    expect(line!.slice(15)).toEqual(['Sken', '12500,5']);
+    expect(line![14]).toBe('Roman Siro');
+    expect(line![15]).toMatch(/^3\. 10\. 2026/);
+    expect(line!.slice(16)).toEqual(['Sken', '12500,5']);
     expect(splitAccountingId('2025021')).toEqual({ centre: '', number: '2025021' });
     expect(splitAccountingId(null)).toEqual({ centre: '', number: '' });
+  });
+
+  it('puts the note of the run in its own column, empty for an item without one, quoted where the text needs it', () => {
+    const lines = inventoryCsv([
+      row({ name: 'A', accountingId: '74-1', note: null }),
+      row({ name: 'B', accountingId: '74-2', note: 'v evidenci 3 ks; nalezeny 2' }),
+      row({ name: 'C', accountingId: '74-3', note: 'Řekl "vedoucí"\nkus je v servisu' }),
+      // Text Excel would take for a formula stays text.
+      row({ name: 'D', accountingId: '74-4', note: '=1+1' }),
+    ]).split('\r\n');
+
+    // The column sits right after the result.
+    const noteColumn = lines[0]!.split(';').indexOf('Poznámka k inventuře');
+    expect(noteColumn).toBe(10);
+    expect(lines[1]!.split(';')[noteColumn]).toBe('');
+    expect(lines[2]).toContain(';"v evidenci 3 ks; nalezeny 2";');
+    // A quote is doubled and a line break stays inside the quoted cell (rows end with CRLF, so it is not a new row).
+    expect(lines[3]).toContain(';"Řekl ""vedoucí""\nkus je v servisu";');
+    expect(lines[4]).toContain(";'=1+1;");
   });
 
   it('sorts by centre and inventory number as numbers, items without an accounting ID last by name', () => {

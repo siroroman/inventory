@@ -310,6 +310,38 @@ export function createInventoryService({ repos, transact, now = () => new Date()
   }
 
   /**
+   * Writes the note of an item of a run in progress, or takes it away (`null`). The note belongs to
+   * the run's row, not to the item, so the item itself is untouched; it goes to the accountant in
+   * the export. It is independent of the state of the row: a person can note "2 of 3 here" on a row
+   * they ticked. Like a tick it runs with the run's row locked shared and the last write wins; the
+   * same text again changes nothing and leaves no audit entry. Only a row a person sees can have a
+   * note: not an item archived since the start, nor a found or added item that was unticked.
+   */
+  async function setNote(actor: Actor, id: string, itemId: string, note: string | null): Promise<InventoryRunItem> {
+    assertRole(actor, 'write');
+    const answer = await transact(async (r) => {
+      await lockOpen(r, id);
+      const row = await r.inventories.findRunItem(id, itemId);
+      if (!row) throw new DomainError('item_not_in_inventory');
+      if (row.itemArchived) throw new DomainError('archived');
+      if (row.kind !== 'expected' && !row.checkedAt) throw new DomainError('item_not_in_inventory');
+      const changed = await r.inventories.setNote(id, itemId, note);
+      if (changed) {
+        await r.audit.record({
+          userId: actor.id,
+          entityType: 'inventory',
+          entityId: id,
+          action: 'note',
+          changes: { itemId: { from: itemId, to: itemId }, note: { from: changed.previous, to: note } },
+        });
+      }
+      return (await r.inventories.findRunItem(id, itemId))!;
+    });
+    const [entry] = await runItemEntries([answer]);
+    return entry!;
+  }
+
+  /**
    * Checks an item by the code on its label. Like a tick, it runs with the run's row locked shared
    * and the first check wins; unlike a tick, an item that is not on the list is added to the run as
    * found elsewhere, at the context location, unless the run has a scope the item is not in
@@ -559,6 +591,9 @@ export function createInventoryService({ repos, transact, now = () => new Date()
 
     /** Takes the flag back: the item is not checked again, but no longer reported as missing. */
     unmarkMissing: (actor: Actor, id: string, itemId: string) => setMissing(actor, id, itemId, false),
+
+    /** Writes or clears the note of an item of a run in progress (for the accountant, see `setNote`). */
+    setNote,
 
     scan,
 

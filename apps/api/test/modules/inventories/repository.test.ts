@@ -530,6 +530,55 @@ describe('inventory repository', () => {
       expect((await repo().counts([inventory.id])).get(inventory.id)).toMatchObject({ checked: 1, missing: 0 });
     });
 
+    it('sets, replaces and clears the note of a row, and says what it replaced', async () => {
+      const { inventory, praha, anna, row, check } = await run();
+      const { itemId } = await row('Lednice', praha.id, check(anna.id, 1));
+      const find = async () => (await repo().findRunItem(inventory.id, itemId))!;
+      expect(await find()).toMatchObject({ note: null });
+
+      expect(await repo().setNote(inventory.id, itemId, 'Nalezeny 2 ze 3 ks')).toEqual({ previous: null });
+      expect(await find()).toMatchObject({ note: 'Nalezeny 2 ze 3 ks', checkedAt: at(1) });
+      // The same text, or nothing to clear: no change.
+      expect(await repo().setNote(inventory.id, itemId, 'Nalezeny 2 ze 3 ks')).toBeUndefined();
+      expect(await repo().setNote(inventory.id, itemId, 'Nalezeny 2 ze 3 ks, 1 ks u opravy')).toEqual({
+        previous: 'Nalezeny 2 ze 3 ks',
+      });
+      expect(await repo().setNote(inventory.id, itemId, null)).toEqual({ previous: 'Nalezeny 2 ze 3 ks, 1 ks u opravy' });
+      expect(await repo().setNote(inventory.id, itemId, null)).toBeUndefined();
+      expect(await find()).toMatchObject({ note: null });
+      // A row that is not in the run.
+      expect(await repo().setNote(inventory.id, crypto.randomUUID(), 'Nic')).toBeUndefined();
+    });
+
+    it('keeps the note when a row is ticked, unticked or flagged, and lists it', async () => {
+      const { inventory, praha, anna, row } = await run();
+      const { itemId } = await row('Lednice', praha.id);
+      await row('Váha', praha.id);
+      await repo().setNote(inventory.id, itemId, 'Chybí 1 ks');
+
+      await repo().markChecked(inventory.id, itemId, { checkedAt: at(1), checkedBy: anna.id, method: 'manual' });
+      await repo().markUnchecked(inventory.id, itemId);
+      await repo().markMissing(inventory.id, itemId);
+
+      expect((await repo().runItems(inventory.id)).map((r) => [r.name, r.note])).toEqual([
+        ['Lednice', 'Chybí 1 ks'],
+        ['Váha', null],
+      ]);
+    });
+
+    it('does not touch another run of the same item, nor the item', async () => {
+      const { inventory, praha, row } = await run();
+      const { itemId } = await row('Lednice', praha.id);
+      const other = await insertInventory(t().app, { locationId: praha.id });
+      await insertInventoryItem(t().app, { inventoryId: other.id, itemId, locationId: praha.id });
+
+      await repo().setNote(inventory.id, itemId, 'Jen v této inventuře');
+
+      expect(await repo().findRunItem(other.id, itemId)).toMatchObject({ note: null });
+      const [item] = await t().app.select({ note: items.note }).from(items).where(eq(items.id, itemId));
+      expect(item).toEqual({ note: null });
+    });
+
     it('leaves the version of the run alone', async () => {
       const { inventory, praha, anna, row } = await run();
       const { itemId } = await row('Mixér', praha.id);

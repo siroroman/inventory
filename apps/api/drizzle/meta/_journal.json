@@ -260,6 +260,13 @@
       "when": 1797156406808,
       "tag": "0036_item_invoice_search",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797165583463,
+      "tag": "0037_inventory_item_note",
+      "breakpoints": true
     }
   ]
 }

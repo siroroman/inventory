@@ -81,6 +81,9 @@ export const inventoryItems = pgTable(
     movedBy: uuid().references(() => user.id, { onDelete: 'restrict' }),
     // Set at the finish for unchecked `expected` rows only.
     outcome: text(),
+    // What a person wrote about this item during this run ("3 on the list, 2 here"): it belongs to
+    // the run, not to the item, and goes to the accountant in the CSV export.
+    note: text(),
   },
   (t) => [
     unique('inventory_items_inventory_id_item_id_key').on(t.inventoryId, t.itemId),
@@ -99,5 +102,7 @@ export const inventoryItems = pgTable(
       'inventory_items_outcome_unchecked_expected',
       sql`${t.outcome} is null or (${t.kind} = 'expected' and ${t.checkedAt} is null)`,
     ),
+    // Mirrors `MAX_INVENTORY_NOTE_LENGTH` in @inventory/shared; a blank note is no note (null).
+    check('inventory_items_note_valid', sql`${t.note} is null or (btrim(${t.note}) <> '' and char_length(${t.note}) <= 500)`),
   ],
 );
