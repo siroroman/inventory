@@ -34,6 +34,8 @@ function detail(over: Record<string, unknown> = {}) {
     lastServiceOn: '2026-03-04',
     nextServiceOn: '2000-01-01',
     manufactureYear: 2018,
+    invoiceSupplier: 'Gastro Servis s.r.o.',
+    invoiceNumber: 'FA-2024-0117',
     registeredOn: '2019-05-01',
     purchasePrice: 144902.5,
     documentsUrl: 'https://drive.google.com/drive/folders/abc',
@@ -84,6 +86,8 @@ describe('item detail', () => {
     for (const text of ['Rational', 'SCC 101', 'SN-7781', '2018', '1. 5. 2019', '1. 5. 2020', '4. 3. 2026', 'Pravidelně odvápňovat.']) {
       expect(screen.getByText(text)).toBeInTheDocument();
     }
+    expect(screen.getByText('Gastro Servis s.r.o.')).toBeInTheDocument();
+    expect(screen.getByText('FA-2024-0117')).toBeInTheDocument();
     expect(screen.getByText((_, el) => el?.tagName === 'DD' && el.textContent?.replace(/\s/g, ' ') === '144 902,50 Kč')).toBeInTheDocument();
     expect(screen.getByText('Záruka vypršela')).toBeInTheDocument();
     expect(screen.getByText('Po termínu')).toBeInTheDocument();
@@ -91,6 +95,21 @@ describe('item detail', () => {
     expect(link).toHaveAttribute('href', 'https://drive.google.com/drive/folders/abc');
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', expect.stringContaining('noopener'));
+  });
+
+  it('starts Registrace a záruka with the Faktura block: supplier and number, then the rest', async () => {
+    signedIn(() => jsonResponse(detail()));
+    renderApp(`/items/${id}`);
+    await screen.findByRole('heading', { name: 'Konvektomat', level: 1 });
+
+    const section = screen.getByRole('region', { name: 'Registrace a záruka' });
+    const blockTitle = within(section).getByRole('heading', { name: 'Faktura', level: 3 });
+    expect(blockTitle).toBeInTheDocument();
+    const labels = Array.from(section.querySelectorAll('dt')).map((dt) => dt.textContent);
+    expect(labels).toEqual(['Dodavatel', 'Číslo faktury', 'Registrováno', 'Pořizovací cena', 'Záruka do']);
+    // The block title comes before its fields.
+    const firstLabel = section.querySelector('dt')!;
+    expect(blockTitle.compareDocumentPosition(firstLabel) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('has a breadcrumb through the Locations tab and the location levels, ending at the item', async () => {
@@ -123,6 +142,8 @@ describe('item detail', () => {
           model: null,
           serialNumber: null,
           manufactureYear: null,
+          invoiceSupplier: null,
+          invoiceNumber: null,
           registeredOn: null,
           purchasePrice: null,
           warrantyUntil: null,
@@ -135,7 +156,7 @@ describe('item detail', () => {
     );
     renderApp(`/items/${id}`);
     await screen.findByRole('heading', { name: 'Konvektomat' });
-    expect(screen.getAllByText('—')).toHaveLength(10);
+    expect(screen.getAllByText('—')).toHaveLength(12);
     expect(screen.queryByText('Záruka vypršela')).not.toBeInTheDocument();
     expect(screen.queryByText('Dokumenty')).not.toBeInTheDocument();
     expect(screen.queryByText('Poznámka')).not.toBeInTheDocument();

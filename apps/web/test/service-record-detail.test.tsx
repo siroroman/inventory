@@ -97,6 +97,8 @@ describe('service record detail', () => {
           model: null,
           serialNumber: null,
           manufactureYear: null,
+          invoiceSupplier: null,
+          invoiceNumber: null,
           registeredOn: null,
           purchasePrice: null,
           warrantyUntil: null,

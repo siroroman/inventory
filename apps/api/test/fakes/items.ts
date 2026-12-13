@@ -109,6 +109,8 @@ export function createFakeItemStore() {
         model: values.model ?? null,
         serialNumber: values.serialNumber ?? null,
         manufactureYear: values.manufactureYear ?? null,
+        invoiceSupplier: values.invoiceSupplier ?? null,
+        invoiceNumber: values.invoiceNumber ?? null,
         registeredOn: values.registeredOn ?? null,
         purchasePrice: values.purchasePrice ?? null,
         warrantyUntil: values.warrantyUntil ?? null,

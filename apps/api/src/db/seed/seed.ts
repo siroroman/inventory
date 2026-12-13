@@ -133,6 +133,8 @@ export async function seed(db: Db, options: SeedOptions): Promise<SeedSummary> {
         serialNumber: i.serialNumber ?? null,
         manufactureYear: i.manufactureYear ?? null,
         registeredOn: addDays(options.today, i.registered),
+        invoiceSupplier: i.invoice?.[0] ?? null,
+        invoiceNumber: i.invoice?.[1] ?? null,
         purchasePrice: i.purchasePrice ?? null,
         warrantyUntil: addDays(options.today, i.warranty),
         lastServiceOn: addDays(options.today, i.lastService),

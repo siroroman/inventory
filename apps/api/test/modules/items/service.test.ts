@@ -93,6 +93,18 @@ describe('item service', () => {
       ]);
     });
 
+    it('saves the invoice supplier and number and audits them', async () => {
+      const { store, create } = await setup();
+      const item = await create('Konvektomat', { invoiceSupplier: 'Gastro Servis s.r.o.', invoiceNumber: 'FA-2024-0117' });
+
+      expect(item).toMatchObject({ invoiceSupplier: 'Gastro Servis s.r.o.', invoiceNumber: 'FA-2024-0117' });
+      expect(store.state.audit[0]?.changes).toMatchObject({
+        invoiceSupplier: { from: null, to: 'Gastro Servis s.r.o.' },
+        invoiceNumber: { from: null, to: 'FA-2024-0117' },
+      });
+      await expect(create('Váha')).resolves.toMatchObject({ invoiceSupplier: null, invoiceNumber: null });
+    });
+
     it('rejects an unknown or archived location', async () => {
       const { store, service, kuchyne, create } = await setup();
       await expectCode(create('X', { locationId: randomUUID() }), 'location_not_found');
@@ -452,6 +464,20 @@ describe('item service', () => {
         action: 'update',
         changes: { model: { from: 'A', to: 'B' }, note: { from: 'Stará', to: null } },
       });
+    });
+
+    it('sets, changes and clears the invoice and audits each change', async () => {
+      const { store, service, create } = await setup();
+      const item = await create('Konvektomat');
+      await service.update(writer, item.id, { version: 1, invoiceSupplier: 'Gastro', invoiceNumber: 'FA-1' });
+      expect(store.state.audit.at(-1)?.changes).toEqual({
+        invoiceSupplier: { from: null, to: 'Gastro' },
+        invoiceNumber: { from: null, to: 'FA-1' },
+      });
+      await service.update(writer, item.id, { version: 2, invoiceNumber: 'FA-2' });
+      expect(store.state.audit.at(-1)?.changes).toEqual({ invoiceNumber: { from: 'FA-1', to: 'FA-2' } });
+      const cleared = await service.update(writer, item.id, { version: 3, invoiceSupplier: null, invoiceNumber: null });
+      expect(cleared).toMatchObject({ invoiceSupplier: null, invoiceNumber: null });
     });
 
     it('moves an item to another location and audits it', async () => {

@@ -96,7 +96,7 @@
     "items": {
       "tab": "Položky",
       "searchLabel": "Hledat položky",
-      "searchPlaceholder": "Hledat podle názvu, ID, sériového čísla, externího ID…",
+      "searchPlaceholder": "Hledat podle názvu, ID, sériového čísla, externího ID, faktury…",
       "emptyTitle": "Zatím tu nic není",
       "emptyHint": "Položky se tu zobrazí, jakmile je někdo přidá.",
       "archivedEmptyTitle": "Žádné archivované položky",
@@ -270,6 +270,7 @@
     "sections": {
       "basic": "Základní údaje",
       "warranty": "Registrace a záruka",
+      "invoice": "Faktura",
       "service": "Servis",
       "documents": "Dokumenty",
       "note": "Poznámka"
@@ -281,6 +282,8 @@
       "model": "Model",
       "serialNumber": "Sériové číslo",
       "manufactureYear": "Rok výroby",
+      "invoiceSupplier": "Dodavatel",
+      "invoiceNumber": "Číslo faktury",
       "registeredOn": "Registrováno",
       "purchasePrice": "Pořizovací cena",
       "warrantyUntil": "Záruka do",

@@ -83,6 +83,8 @@ export type SeedItem = {
   registered?: number;
   /** CZK. */
   purchasePrice?: number;
+  /** The invoice the item was bought on: [supplier, invoice number]. */
+  invoice?: [supplier: string, number: string];
   warranty?: number;
   lastService?: number;
   nextService?: number;
@@ -95,8 +97,8 @@ const DRIVE = 'https://drive.google.com/drive/folders/';
 
 export const seedItems: SeedItem[] = [
   // Centrála Praha
-  { name: 'Konvektomat 10 GN', location: 'Kuchyně', manufacturer: 'Rational', model: 'iCombi Pro 10-1/1', serialNumber: 'E11SI22031456', manufactureYear: 2022, registered: -900, purchasePrice: 389900, warranty: -170, lastService: -200, nextService: -10, documentsUrl: `${DRIVE}1RatKonv10GN`, externalIds: [['Elektrikář', 'EL-4821'], ['Revize plynu', 'RP-2025-117']] },
-  { name: 'Konvektomat 6 GN', location: 'Kuchyně', manufacturer: 'Rational', model: 'iCombi Pro 6-1/1', serialNumber: 'E61SI23040112', manufactureYear: 2023, registered: -500, purchasePrice: 279500, warranty: 230, lastService: -150, nextService: 14, externalIds: [['Elektrikář', 'EL-4822']] },
+  { name: 'Konvektomat 10 GN', location: 'Kuchyně', manufacturer: 'Rational', model: 'iCombi Pro 10-1/1', serialNumber: 'E11SI22031456', manufactureYear: 2022, registered: -900, purchasePrice: 389900, invoice: ['Gastro Servis s.r.o.', 'FA-2024-0117'], warranty: -170, lastService: -200, nextService: -10, documentsUrl: `${DRIVE}1RatKonv10GN`, externalIds: [['Elektrikář', 'EL-4821'], ['Revize plynu', 'RP-2025-117']] },
+  { name: 'Konvektomat 6 GN', location: 'Kuchyně', manufacturer: 'Rational', model: 'iCombi Pro 6-1/1', serialNumber: 'E61SI23040112', manufactureYear: 2023, registered: -500, purchasePrice: 279500, invoice: ['Gastro Servis s.r.o.', 'FA-2025-0342'], warranty: 230, lastService: -150, nextService: 14, externalIds: [['Elektrikář', 'EL-4822']] },
   { name: 'Indukční varná deska', location: 'Kuchyně', manufacturer: 'Electrolux Professional', model: '700XP', serialNumber: '41200875', manufactureYear: 2021, registered: -1200, warranty: -470, lastService: -300, nextService: 65, externalIds: [['Elektrikář', 'EL-4823']] },
   { name: 'Chladicí skříň', location: 'Kuchyně', manufacturer: 'Liebherr', model: 'GKPv 6590', serialNumber: '88.431.912.4', manufactureYear: 2020, registered: -1500, warranty: -770, lastService: -340, nextService: 25 },
   { name: 'Mrazicí box', location: 'Kuchyně', manufacturer: 'Liebherr', model: 'GGv 5060', serialNumber: '88.512.004.1', manufactureYear: 2024, registered: -200, warranty: 530, nextService: 165 },
@@ -108,7 +110,7 @@ export const seedItems: SeedItem[] = [
   { name: 'Projektor', location: 'Zasedací místnost', model: 'Epson EB-L200F', serialNumber: 'X7JK1200345', manufactureYear: 2021, registered: -1100, warranty: -370 },
   { name: 'Kávovar', location: '1. patro kanceláře', manufacturer: 'Bosch', model: 'VeroCafe', manufactureYear: 2024, registered: -120, warranty: 610 },
   { name: 'Hasicí přístroj práškový 6 kg', location: '1. patro kanceláře', manufactureYear: 2020, registered: -1400, lastService: -380, nextService: -15, externalIds: [['Hasiči', 'HP-0101']] },
-  { name: 'Klimatizace serverovna', location: 'Serverovna', manufacturer: 'Daikin', model: 'FTXM50R', serialNumber: 'D50R-2104410', manufactureYear: 2021, registered: -1000, purchasePrice: 48600, warranty: -270, lastService: -170, nextService: 10, documentsUrl: `${DRIVE}1DaikinServer`, externalIds: [['Vzduchotechnika', 'VZT-016'], ['Elektrikář', 'EL-4840']] },
+  { name: 'Klimatizace serverovna', location: 'Serverovna', manufacturer: 'Daikin', model: 'FTXM50R', serialNumber: 'D50R-2104410', manufactureYear: 2021, registered: -1000, purchasePrice: 48600, invoice: ['Klimatizace Daikin CZ', '2024/00815'], warranty: -270, lastService: -170, nextService: 10, documentsUrl: `${DRIVE}1DaikinServer`, externalIds: [['Vzduchotechnika', 'VZT-016'], ['Elektrikář', 'EL-4840']] },
   { name: 'UPS záložní zdroj', location: 'Serverovna', model: 'APC Smart-UPS 3000', serialNumber: 'AS2104112233', manufactureYear: 2021, registered: -1000, warranty: -270, lastService: -330, nextService: 35, externalIds: [['Elektrikář', 'EL-4841']] },
   { name: 'Hasicí přístroj CO2 5 kg', location: 'Serverovna', manufactureYear: 2021, registered: -1000, lastService: -350, nextService: 15, externalIds: [['Hasiči', 'HP-0102']] },
   // Prodejna Brno

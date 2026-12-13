@@ -28,6 +28,8 @@ type ItemFields = Pick<
   | 'model'
   | 'serialNumber'
   | 'manufactureYear'
+  | 'invoiceSupplier'
+  | 'invoiceNumber'
   | 'registeredOn'
   | 'purchasePrice'
   | 'warrantyUntil'
@@ -52,6 +54,8 @@ function searchCondition(db: DbExecutor, q: string, archived: boolean): SQL {
     containsText(items.code, q),
     containsText(items.serialNumber, q),
     containsText(items.model, q),
+    containsText(items.invoiceSupplier, q),
+    containsText(items.invoiceNumber, q),
     inArray(
       items.id,
       db.select({ id: itemExternalIds.itemId }).from(itemExternalIds).where(containsText(itemExternalIds.value, q)),
@@ -95,8 +99,8 @@ export function createItemRepository(db: DbExecutor) {
     },
 
     /**
-     * Active (or, with `archived`, archived) items ordered by name. `q` matches name, code, serial number, model, an external ID,
-     * the manufacturer, or any location on the item's path, ignoring case and diacritics.
+     * Active (or, with `archived`, archived) items ordered by name. `q` matches name, code, serial number, model, the invoice
+     * supplier or number, an external ID, the manufacturer, or any location on the item's path, ignoring case and diacritics.
      */
     async list(filter: ItemFilter, page: { limit: number; cursor?: string }): Promise<Page<ItemListRow>> {
       const rows = await db

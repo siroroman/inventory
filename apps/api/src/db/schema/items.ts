@@ -36,6 +36,9 @@ export const items = pgTable(
     model: text(),
     serialNumber: text(),
     manufactureYear: smallint(),
+    /** The invoice the item was bought on: who sold it and the invoice number, to find it for a warranty claim. */
+    invoiceSupplier: text(),
+    invoiceNumber: text(),
     registeredOn: date({ mode: 'string' }),
     /** CZK, two decimals. */
     purchasePrice: numeric({ precision: 12, scale: 2, mode: 'number' }),

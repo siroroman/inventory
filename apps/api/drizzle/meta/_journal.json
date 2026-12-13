@@ -246,6 +246,20 @@
       "when": 1794687889075,
       "tag": "0034_location_type_allows_sub_locations",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1797156405784,
+      "tag": "0035_item_invoice",
+      "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797156406808,
+      "tag": "0036_item_invoice_search",
+      "breakpoints": true
     }
   ]
 }

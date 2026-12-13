@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
 import { UnsavedChangesGuard } from '@/components/unsaved-changes-guard';
 import { SearchPicker } from '@/components/search-picker';
-import { Section } from '@/components/section';
+import { Section, sectionTitleClass } from '@/components/section';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -125,7 +125,7 @@ export function ItemForm({ item, initialLocation, inventoryId, onReload }: Props
   });
 
   const fieldError = (message: string | undefined) => (message ? t(message as never) : undefined);
-  const props = (name: 'name' | 'model' | 'serialNumber' | 'manufactureYear' | 'documentsUrl' | 'registeredOn' | 'purchasePrice' | 'warrantyUntil' | 'lastServiceOn' | 'nextServiceOn' | 'note') => ({
+  const props = (name: 'name' | 'model' | 'serialNumber' | 'manufactureYear' | 'documentsUrl' | 'invoiceSupplier' | 'invoiceNumber' | 'registeredOn' | 'purchasePrice' | 'warrantyUntil' | 'lastServiceOn' | 'nextServiceOn' | 'note') => ({
     id: `item-${name}`,
     'aria-invalid': errors[name] ? (true as const) : undefined,
     'aria-describedby': errors[name] ? `item-${name}-error` : undefined,
@@ -309,6 +309,18 @@ export function ItemForm({ item, initialLocation, inventoryId, onReload }: Props
       </Section>
 
       <Section title={t('itemForm.sections.registration')}>
+        <fieldset className="min-w-0">
+          <legend className={`${sectionTitleClass} mb-3 p-0`}>{t('item.sections.invoice')}</legend>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="item-invoiceSupplier" label={t('item.fields.invoiceSupplier')} error={fieldError(errors.invoiceSupplier?.message)}>
+              <Input {...props('invoiceSupplier')} maxLength={200} autoComplete="off" />
+            </Field>
+            <Field id="item-invoiceNumber" label={t('item.fields.invoiceNumber')} error={fieldError(errors.invoiceNumber?.message)}>
+              <Input {...props('invoiceNumber')} maxLength={60} autoComplete="off" />
+            </Field>
+          </div>
+        </fieldset>
+        <hr className="border-border" />
         <div className="grid gap-4 sm:grid-cols-2">
           <Field id="item-registeredOn" label={t('item.fields.registeredOn')} error={fieldError(errors.registeredOn?.message)}>
             <Input {...props('registeredOn')} type="date" />
