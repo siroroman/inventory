@@ -1,6 +1,6 @@
 import type { InventoryRowDto } from '@inventory/shared';
 import { Link } from '@tanstack/react-router';
-import { Check, ScanLine, SearchX } from 'lucide-react';
+import { Check, MessageSquarePlus, MessageSquareText, ScanLine, SearchX } from 'lucide-react';
 import { type ReactNode, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Badge } from '@/components/ui/badge';
@@ -19,6 +19,8 @@ type Props = {
   onToggle: (checked: boolean) => void;
   /** Flags the item as missing, or takes the flag back. */
   onToggleMissing: (missing: boolean) => void;
+  /** Opens the note of the item for this inventory. */
+  onEditNote: () => void;
 };
 
 /**
@@ -46,6 +48,12 @@ function RowDetails({ row, id }: { row: InventoryRowDto; id: string }) {
         </span>
       )}
       {row.kind === 'new' && <span className="block">{t('inventory.checklist.addedDuringInventory')}</span>}
+      {row.note && (
+        // What the person wrote for this inventory: the accountant gets it, so it is not as quiet as the IDs.
+        <span className="mt-0.5 block break-words whitespace-pre-line text-foreground">
+          {t('inventory.checklist.noteLine', { note: row.note })}
+        </span>
+      )}
     </span>
   );
 }
@@ -87,7 +95,7 @@ function CheckInfo({ row }: { row: InventoryRowDto }) {
  * opens the item. The checkbox is the native one, hidden visually, inside a label of its own that
  * makes a 44 px target of the 24 px box, so a screen reader and the keyboard get the real control.
  */
-export function ChecklistRow({ row, canEdit, pending, onToggle, onToggleMissing }: Props) {
+export function ChecklistRow({ row, canEdit, pending, onToggle, onToggleMissing, onEditNote }: Props) {
   const { t } = useTranslation();
   const nameId = useId();
   const detailId = useId();
@@ -96,6 +104,9 @@ export function ChecklistRow({ row, canEdit, pending, onToggle, onToggleMissing 
   // Only an unchecked item of the list can be missing. A check takes the flag back, so a checked row never has one.
   const canFlag = canEdit && row.kind === 'expected' && !checked;
   const flagLabel = t(row.missing ? 'inventory.checklist.unflag' : 'inventory.checklist.flag', { name: row.name });
+  // Any row a person sees can have a note, whatever its state: "found, but 2 of 3" is said on a checked row.
+  const noteLabel = t(row.note ? 'inventory.checklist.editNote' : 'inventory.checklist.addNote', { name: row.name });
+  const NoteIcon = row.note ? MessageSquareText : MessageSquarePlus;
   // Warning colours only while the item is registered somewhere else; once its location was set
   // to this one, it is an ordinary check.
   const found = row.registeredElsewhere;
@@ -167,6 +178,20 @@ export function ChecklistRow({ row, canEdit, pending, onToggle, onToggleMissing 
           )}
         >
           <SearchX aria-hidden className="size-4" />
+        </button>
+      )}
+      {canEdit && (
+        <button
+          type="button"
+          aria-label={noteLabel}
+          title={noteLabel}
+          onClick={onEditNote}
+          className={cn(
+            'mr-1 flex size-11 shrink-0 items-center justify-center rounded-md hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring',
+            row.note ? 'bg-primary-soft text-primary' : 'text-muted-foreground',
+          )}
+        >
+          <NoteIcon aria-hidden className="size-4" />
         </button>
       )}
     </li>

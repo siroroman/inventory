@@ -120,6 +120,27 @@ describe('inventory_items', () => {
     });
   });
 
+  it('keeps a note on any row, and refuses a blank or too long one', async () => {
+    const user = await insertUser(t().app);
+    expect((await insertInventoryItem(t().app)).note).toBeNull();
+    // On a checked row too: the note is about the item in this run, whatever its state.
+    const checked = await insertInventoryItem(t().app, {
+      note: 'Nalezeny 2 ze 3 ks',
+      checkedAt: new Date(),
+      checkedBy: user.id,
+      method: 'manual',
+    });
+    expect(checked.note).toBe('Nalezeny 2 ze 3 ks');
+    expect((await insertInventoryItem(t().app, { note: 'x'.repeat(500) })).note).toHaveLength(500);
+    // The CHECK trims spaces like the other blank checks; the API's own trim also drops tabs and line breaks.
+    for (const note of ['', '   ', 'x'.repeat(501)]) {
+      await expectPgError(insertInventoryItem(t().app, { note }), {
+        code: PG.checkViolation,
+        constraint: 'inventory_items_note_valid',
+      });
+    }
+  });
+
   it('records who, when and how a check was made together or not at all', async () => {
     const user = await insertUser(t().app);
     const checked = await insertInventoryItem(t().app, { checkedAt: new Date(), checkedBy: user.id, method: 'scan' });

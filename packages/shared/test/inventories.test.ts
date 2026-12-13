@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   inventoryListQuery,
   inventoryPreviewQuery,
+  MAX_INVENTORY_NOTE_LENGTH,
   scanInventoryBody,
   scanResultSchema,
+  setInventoryNoteBody,
   startInventoryBody,
 } from '../src/index.ts';
 
@@ -87,6 +89,7 @@ describe('scanResultSchema', () => {
     registeredPath: [],
     registeredElsewhere: false,
     moved: false,
+    note: null,
     externalIds: [{ source: 'Revize ILKO', value: 'S 129' }],
   };
 
@@ -118,10 +121,43 @@ describe('scanResultSchema', () => {
     expect(scanResultSchema.safeParse({ outcome: 'already_checked', item, row: incomplete }).success).toBe(false);
   });
 
+  it('accepts a row with a note and refuses one that does not say whether it has one', () => {
+    expect(scanResultSchema.safeParse({ outcome: 'already_checked', item, row: { ...row, note: 'Nalezeny 2 ze 3 ks' } }).success).toBe(true);
+    const { note: _, ...incomplete } = row;
+    expect(scanResultSchema.safeParse({ outcome: 'already_checked', item, row: incomplete }).success).toBe(false);
+  });
+
   it('refuses an outcome without what it needs and an unknown outcome', () => {
     expect(scanResultSchema.safeParse({ outcome: 'found', item, row }).success).toBe(false);
     expect(scanResultSchema.safeParse({ outcome: 'archived' }).success).toBe(false);
     expect(scanResultSchema.safeParse({ outcome: 'out_of_scope', item }).success).toBe(false);
     expect(scanResultSchema.safeParse({ outcome: 'moved', item }).success).toBe(false);
+  });
+});
+
+describe('setInventoryNoteBody', () => {
+  it('takes the text trimmed, and null to clear the note', () => {
+    expect(setInventoryNoteBody.parse({ note: '  Nalezeny 2 ze 3 ks  ' })).toEqual({ note: 'Nalezeny 2 ze 3 ks' });
+    expect(setInventoryNoteBody.parse({ note: null })).toEqual({ note: null });
+  });
+
+  it('keeps line breaks inside the text and allows exactly the longest note', () => {
+    expect(setInventoryNoteBody.parse({ note: 'a\nb' })).toEqual({ note: 'a\nb' });
+    const longest = 'x'.repeat(MAX_INVENTORY_NOTE_LENGTH);
+    expect(setInventoryNoteBody.parse({ note: longest })).toEqual({ note: longest });
+  });
+
+  it('refuses a blank or too long note, a missing note and unknown keys', () => {
+    for (const bad of [
+      {},
+      { note: '' },
+      { note: '   ' },
+      { note: '\n\t' },
+      { note: 'x'.repeat(MAX_INVENTORY_NOTE_LENGTH + 1) },
+      { note: 42 },
+      { note: 'ok', itemId: ID },
+    ]) {
+      expect(setInventoryNoteBody.safeParse(bad).success).toBe(false);
+    }
   });
 });

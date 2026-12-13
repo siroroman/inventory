@@ -12,6 +12,7 @@ import {
   inventorySchema,
   scanInventoryBody,
   scanResultSchema,
+  setInventoryNoteBody,
   startInventoryBody,
   versionBody,
 } from '@inventory/shared';
@@ -158,6 +159,19 @@ const unmarkMissing = defineRoute({
   responses: { 200: { description: 'The row, not flagged', content: jsonContent(inventoryRowSchema) } },
 });
 
+const setNote = defineRoute({
+  method: 'put',
+  path: '/inventories/{id}/items/{itemId}/note',
+  minRole: 'write',
+  tags: ['inventories'],
+  summary:
+    'Write the note of an item of a run in progress, or take it away with `null`: it belongs to this run, not to ' +
+    'the item, and goes to the accountant in the export. The row can be in any state; the last write wins',
+  request: { params: inventoryRowParams, body: { required: true, content: jsonContent(setInventoryNoteBody) } },
+  errors: [404, 409, 422],
+  responses: { 200: { description: 'The row, with its note', content: jsonContent(inventoryRowSchema) } },
+});
+
 const cancel = defineRoute({
   method: 'post',
   path: '/inventories/{id}/cancel',
@@ -266,6 +280,11 @@ export function createInventoryRoutes(inventories: InventoryService) {
     .openapi(unmarkMissing, async (c) => {
       const { id, itemId } = c.req.valid('param');
       return c.json(toInventoryRowDto(await inventories.unmarkMissing(c.get('actor'), id, itemId)), 200);
+    })
+    .openapi(setNote, async (c) => {
+      const { id, itemId } = c.req.valid('param');
+      const { note } = c.req.valid('json');
+      return c.json(toInventoryRowDto(await inventories.setNote(c.get('actor'), id, itemId, note)), 200);
     })
     .openapi(cancel, async (c) => {
       const row = await inventories.cancel(c.get('actor'), c.req.valid('param').id, c.req.valid('json').version);

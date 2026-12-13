@@ -17,7 +17,8 @@ export type AuditAction =
   | 'cancel'
   | 'reopen'
   | 'mark_missing'
-  | 'unmark_missing';
+  | 'unmark_missing'
+  | 'note';
 export type AuditEntityType =
   | 'location'
   | 'location_type'

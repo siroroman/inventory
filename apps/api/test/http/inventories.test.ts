@@ -926,6 +926,95 @@ describe('POST /inventories/{id}/items/{itemId}/mark-missing and /unmark-missing
   });
 });
 
+describe('PUT /inventories/{id}/items/{itemId}/note', () => {
+  const noteUrl = (runId: string, itemId: string) => `/inventories/${runId}/items/${itemId}/note`;
+
+  it('writes the note of a row, shows it in the rows and the export, and audits it', async () => {
+    const { read, write } = await setup();
+    const { run, mixer } = await startedRun(write);
+    await write.post(`/inventories/${run.id}/items/${mixer.id}/check`);
+
+    const row = await expectJson(await write.put(noteUrl(run.id, mixer.id), { note: 'Nalezeny 2 ze 3 ks' }), 200, inventoryRowSchema);
+
+    // The note says nothing about the state: the row is still checked.
+    expect(row).toMatchObject({ id: mixer.id, note: 'Nalezeny 2 ze 3 ks', missing: false, checkedBy: expect.anything() });
+    const rows = await expectJson(await read.get(`/inventories/${run.id}/items`), 200, inventoryRowsSchema);
+    expect(rows.items.filter((r) => r.note !== null).map((r) => [r.id, r.note])).toEqual([[mixer.id, 'Nalezeny 2 ze 3 ks']]);
+    const exported = await expectJson(await read.get(`/inventories/${run.id}/export`), 200, inventoryExportSchema);
+    expect(exported.items.filter((r) => r.note !== null).map((r) => [r.id, r.result, r.note])).toEqual([
+      [mixer.id, 'found', 'Nalezeny 2 ze 3 ks'],
+    ]);
+    // The run itself and the item are untouched.
+    const detail = await expectJson(await read.get(`/inventories/${run.id}`), 200, inventorySchema);
+    expect(detail.version).toBe(run.version);
+    const [item] = await db().app.select({ note: items.note }).from(items).where(eq(items.id, mixer.id));
+    expect(item!.note).toBeNull();
+    const audit = await auditOf(run.id);
+    expect(audit.map((e) => e.action)).toEqual(['start', 'check', 'note']);
+    expect(audit[2]!.changes).toEqual({
+      itemId: { from: mixer.id, to: mixer.id },
+      note: { from: null, to: 'Nalezeny 2 ze 3 ks' },
+    });
+  });
+
+  it('trims the note, replaces it and takes it away with null', async () => {
+    const { write } = await setup();
+    const { run, mixer } = await startedRun(write);
+    await write.put(noteUrl(run.id, mixer.id), { note: '  První  ' });
+
+    await expectJson(await write.put(noteUrl(run.id, mixer.id), { note: 'Druhá' }), 200, inventoryRowSchema);
+    const cleared = await expectJson(await write.put(noteUrl(run.id, mixer.id), { note: null }), 200, inventoryRowSchema);
+
+    expect(cleared.note).toBeNull();
+    const audit = await auditOf(run.id);
+    expect(audit.slice(1).map((e) => e.changes)).toEqual([
+      { itemId: { from: mixer.id, to: mixer.id }, note: { from: null, to: 'První' } },
+      { itemId: { from: mixer.id, to: mixer.id }, note: { from: 'První', to: 'Druhá' } },
+      { itemId: { from: mixer.id, to: mixer.id }, note: { from: 'Druhá', to: null } },
+    ]);
+  });
+
+  it('is no error and leaves no audit entry when nothing changes', async () => {
+    const { write } = await setup();
+    const { run, mixer } = await startedRun(write);
+
+    await write.put(noteUrl(run.id, mixer.id), { note: null });
+    await write.put(noteUrl(run.id, mixer.id), { note: 'Poškozeno' });
+    await expectJson(await write.put(noteUrl(run.id, mixer.id), { note: 'Poškozeno' }), 200, inventoryRowSchema);
+
+    expect((await auditOf(run.id)).map((e) => e.action)).toEqual(['start', 'note']);
+  });
+
+  it('answers 400 for a blank, too long or unknown field, 404 for an unknown run, 422 for a row not in the run, 409 for an archived item and a closed run', async () => {
+    const { write } = await setup();
+    const { run, mixer, ladder } = await startedRun(write);
+    for (const body of [{ note: '' }, { note: '   ' }, { note: 'x'.repeat(501) }, { note: 5 }, {}, { note: 'ok', extra: 1 }]) {
+      await expectProblem(await write.put(noteUrl(run.id, mixer.id), body), 400, 'validation_error');
+    }
+    await expectJson(await write.put(noteUrl(run.id, mixer.id), { note: 'x'.repeat(500) }), 200, inventoryRowSchema);
+    await expectProblem(await write.put(noteUrl(MISSING, mixer.id), { note: 'Ne' }), 404, 'not_found');
+    const outside = await insertItem(db().app, { name: 'Jinde' });
+    await expectProblem(await write.put(noteUrl(run.id, outside.id), { note: 'Ne' }), 422, 'item_not_in_inventory');
+    await expectProblem(await write.put(noteUrl(run.id, MISSING), { note: 'Ne' }), 422, 'item_not_in_inventory');
+
+    await db().app.update(items).set({ archivedAt: new Date() }).where(eq(items.id, ladder.id));
+    await expectProblem(await write.put(noteUrl(run.id, ladder.id), { note: 'Ne' }), 409, 'archived');
+    await write.post(`/inventories/${run.id}/cancel`, { version: run.version });
+    await expectProblem(await write.put(noteUrl(run.id, mixer.id), { note: 'Ne' }), 409, 'inventory_closed');
+  });
+
+  it('is for writers and signed-in users, and needs valid ids', async () => {
+    const { app, read, admin, write } = await setup();
+    const { run, mixer, cap } = await startedRun(write);
+
+    await expectProblem(await read.put(noteUrl(run.id, mixer.id), { note: 'Ne' }), 403, 'forbidden');
+    await expectProblem(await api(app).put(noteUrl(run.id, mixer.id), { note: 'Ne' }), 401, 'unauthenticated');
+    await expectProblem(await write.put(noteUrl(run.id, 'nope'), { note: 'Ne' }), 400, 'validation_error');
+    await expectJson(await admin.put(noteUrl(run.id, cap.id), { note: 'Od admina' }), 200, inventoryRowSchema);
+    expect((await auditOf(run.id)).map((e) => e.action)).toEqual(['start', 'note']);
+  });
+});
+
 describe('POST /inventories/{id}/scans', () => {
   const scan = (client: Awaited<ReturnType<typeof setup>>['write'], runId: string, body: unknown) =>
     client.post(`/inventories/${runId}/scans`, body);

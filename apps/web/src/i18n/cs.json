@@ -618,6 +618,7 @@
         "originalCode": "Původní kód",
         "otherExternalIds": "Další externí ID",
         "result": "Výsledek",
+        "note": "Poznámka k inventuře",
         "foundIn": "Lokalita",
         "registeredIn": "Vedeno v",
         "locationCentre": "Středisko lokality",
@@ -674,12 +675,24 @@
       "unflag": "Zrušit označení chybějící položky: {{name}}",
       "flaggedToast": "{{name}}: označeno jako chybějící",
       "flagNotSaved": "Označení se neuložilo",
+      "noteLine": "Poznámka: {{note}}",
+      "addNote": "Přidat poznámku k inventuře: {{name}}",
+      "editNote": "Upravit poznámku k inventuře: {{name}}",
       "undo": "Vrátit",
       "uncheckedToast": "{{name}}: kontrola zrušena",
       "notSaved": "Zaškrtnutí se neuložilo",
       "notFoundTitle": "Lokalita v inventuře není",
       "notFoundHint": "Tato lokalita nemá v inventuře žádné položky ke kontrole.",
       "toOverview": "Zpět na přehled inventury"
+    },
+    "note": {
+      "title": "Poznámka k inventuře",
+      "hint": "Platí jen pro tuto inventuru, u položky se neukládá. Dostane ji účetní v souboru CSV.",
+      "label": "Poznámka",
+      "placeholder": "Např. v evidenci 3 ks, nalezeny 2",
+      "counter": "{{count}} / {{max}}",
+      "save": "Uložit",
+      "remove": "Smazat poznámku"
     },
     "finish": {
       "title": "Dokončit inventuru?",

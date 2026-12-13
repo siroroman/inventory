@@ -69,6 +69,7 @@ export function toInventoryRowDto(row: InventoryRunItem): InventoryRowDto {
     registeredPath: row.registeredPath,
     registeredElsewhere: row.registeredElsewhere,
     moved: row.moved,
+    note: row.note,
     externalIds: row.externalIds,
   };
 }
@@ -92,6 +93,7 @@ export function toInventoryExportRowDto(row: InventoryExportItem): InventoryExpo
     checkedBy: row.checkedBy,
     method: row.method as InventoryExportRowDto['method'],
     archived: row.itemArchived,
+    note: row.note,
   };
 }
 

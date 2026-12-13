@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { codeRef, humanCode, pageOf, requiredText, timestamp } from './fields.ts';
+import { codeRef, humanCode, nullableText, pageOf, requiredText, timestamp } from './fields.ts';
 import { archivedQuery, searchPageQuery } from './http.ts';
 
 // Inventory runs (SPEC §9): a physical check of a location and everything below it.
@@ -13,6 +13,12 @@ export const personRef = z.object({ id: z.uuid(), name: z.string() });
 export type PersonRef = z.infer<typeof personRef>;
 
 const count = z.number().int().min(0);
+
+/**
+ * The longest note on an item of a run. Mirrored by the CHECK `inventory_items_note_valid`, which
+ * also refuses a blank note: no note is `null`.
+ */
+export const MAX_INVENTORY_NOTE_LENGTH = 500;
 
 /**
  * The scope of a run (SPEC §9.3 rule 18): the source of an external ID that every item of its list
@@ -182,6 +188,11 @@ export const inventoryRowSchema = z.object({
   /** The item was moved to the run's location during the run. */
   moved: z.boolean(),
   /**
+   * What a person wrote about the item during this run ("3 on the list, 2 here"). It belongs to the
+   * run, not to the item, and is the accountant's "Poznámka k inventuře" in the CSV export.
+   */
+  note: z.string().nullable(),
+  /**
    * The item's external IDs (e.g. "Revize ILKO" "S 129" from the electrician's sticker), by source
    * and value, case ignored: the checklist searches and shows them.
    */
@@ -196,6 +207,10 @@ export type InventoryRowsDto = z.infer<typeof inventoryRowsSchema>;
 export const inventoryRowsQuery = z.object({ locationId: z.uuid().optional() });
 
 export const inventoryRowParams = z.object({ id: z.uuid(), itemId: z.uuid() });
+
+/** The note of one item of a run; `null` takes it away. Trimmed, not blank, at most `MAX_INVENTORY_NOTE_LENGTH`. */
+export const setInventoryNoteBody = z.strictObject({ note: nullableText(MAX_INVENTORY_NOTE_LENGTH) });
+export type SetInventoryNoteBody = z.infer<typeof setInventoryNoteBody>;
 
 /**
  * A check by the code on a label, which is the item's ID. `locationId` is the location whose
@@ -294,6 +309,8 @@ export const inventoryExportRowSchema = z.object({
   method: checkMethod.nullable(),
   /** The item is archived now. */
   archived: z.boolean(),
+  /** The note written on the item during this run, or null. */
+  note: z.string().nullable(),
 });
 export type InventoryExportRowDto = z.infer<typeof inventoryExportRowSchema>;
 

@@ -54,6 +54,7 @@ describe('inventory service', () => {
       await expectCode(service.uncheck(reader, run.id, item.id), 'forbidden');
       await expectCode(service.markMissing(reader, run.id, item.id), 'forbidden');
       await expectCode(service.unmarkMissing(reader, run.id, item.id), 'forbidden');
+      await expectCode(service.setNote(reader, run.id, item.id, 'Chybí kus'), 'forbidden');
       await expectCode(service.scan(reader, run.id, { code: item.code }), 'forbidden');
 
       expect(store.state.audit).toHaveLength(auditBefore);
@@ -895,6 +896,20 @@ describe('inventory service', () => {
       const [row] = await service.exportItems(actor('read'), run.id);
       expect(row).toMatchObject({ accountingId: '74-1512', originalCode: 'HK-0042', otherExternalIds: [] });
     });
+
+    it('carries the note of each row, null where there is none', async () => {
+      const { store, service, actor, praha, users } = await setup();
+      const noted = await store.addItem(praha.id, 'Lednice Liebherr');
+      await store.addItem(praha.id, 'Váha');
+      const run = await service.start(actor('write'), { locationId: praha.id });
+      store.check(run.id, noted.id, users.write.id);
+      await service.setNote(actor('write'), run.id, noted.id, 'Nalezeny 2 ze 3 ks');
+
+      const rows = new Map((await service.exportItems(actor('read'), run.id)).map((r) => [r.name, r]));
+
+      expect(rows.get('Lednice Liebherr')).toMatchObject({ result: 'found', note: 'Nalezeny 2 ze 3 ks' });
+      expect(rows.get('Váha')).toMatchObject({ note: null });
+    });
   });
 
   describe('check', () => {
@@ -1182,6 +1197,137 @@ describe('inventory service', () => {
       await service.cancel(actor('write'), run.id, run.version);
       await expectCode(service.markMissing(actor('write'), run.id, listed.id), 'inventory_closed');
       expect(store.state.rows.every((r) => r.outcome === null)).toBe(true);
+    });
+  });
+
+  describe('note', () => {
+    it('writes a note on a row and audits it; the item and the run are untouched', async () => {
+      const { store, service, actor, praha, users } = await setup();
+      const item = await store.addItem(praha.id, 'Lednice Liebherr');
+      const run = await service.start(actor('write'), { locationId: praha.id });
+      const itemBefore = structuredClone(store.itemStore.state.items.find((i) => i.id === item.id));
+
+      const row = await service.setNote(actor('write', users.other), run.id, item.id, 'Nalezeny 2 ze 3 ks');
+
+      expect(row).toMatchObject({ itemId: item.id, note: 'Nalezeny 2 ze 3 ks', checkedAt: null, missing: false });
+      expect(store.state.rows[0]!.note).toBe('Nalezeny 2 ze 3 ks');
+      expect(store.state.audit.at(-1)).toMatchObject({
+        userId: users.other.id,
+        entityType: 'inventory',
+        entityId: run.id,
+        action: 'note',
+        changes: { itemId: { from: item.id, to: item.id }, note: { from: null, to: 'Nalezeny 2 ze 3 ks' } },
+      });
+      // The note belongs to the run: the item (and so its own note) is not changed, nor is the run's version.
+      expect(store.itemStore.state.items.find((i) => i.id === item.id)).toEqual(itemBefore);
+      expect(store.state.inventories[0]!.version).toBe(run.version);
+      expect(await service.listItems(actor('read'), run.id)).toEqual([
+        expect.objectContaining({ itemId: item.id, note: 'Nalezeny 2 ze 3 ks' }),
+      ]);
+    });
+
+    it('replaces and clears the note, each change audited with what it replaced', async () => {
+      const { store, service, actor, praha } = await setup();
+      const item = await store.addItem(praha.id);
+      const run = await service.start(actor('write'), { locationId: praha.id });
+      await service.setNote(actor('write'), run.id, item.id, 'První');
+
+      await expect(service.setNote(actor('write'), run.id, item.id, 'Druhá')).resolves.toMatchObject({ note: 'Druhá' });
+      expect(store.state.audit.at(-1)).toMatchObject({ action: 'note', changes: { note: { from: 'První', to: 'Druhá' } } });
+
+      await expect(service.setNote(actor('write'), run.id, item.id, null)).resolves.toMatchObject({ note: null });
+      expect(store.state.rows[0]!.note).toBeNull();
+      expect(store.state.audit.at(-1)).toMatchObject({ action: 'note', changes: { note: { from: 'Druhá', to: null } } });
+    });
+
+    it('changes nothing, and leaves no audit entry, for the same text or no note to clear', async () => {
+      const { store, service, actor, praha } = await setup();
+      const item = await store.addItem(praha.id);
+      const run = await service.start(actor('write'), { locationId: praha.id });
+      const auditBefore = store.state.audit.length;
+      await expect(service.setNote(actor('write'), run.id, item.id, null)).resolves.toMatchObject({ note: null });
+      await service.setNote(actor('write'), run.id, item.id, 'Poškozeno');
+      await expect(service.setNote(actor('write'), run.id, item.id, 'Poškozeno')).resolves.toMatchObject({ note: 'Poškozeno' });
+
+      // Only the one real change was audited.
+      expect(store.state.audit).toHaveLength(auditBefore + 1);
+    });
+
+    it('is independent of the state of the row: checked, flagged as missing, ticked later or unticked', async () => {
+      const { store, service, actor, praha, users } = await setup();
+      const checked = await store.addItem(praha.id, 'Lednice');
+      const flagged = await store.addItem(praha.id, 'Váha');
+      const later = await store.addItem(praha.id, 'Stůl');
+      const run = await service.start(actor('write'), { locationId: praha.id });
+      store.check(run.id, checked.id, users.write.id);
+      await service.markMissing(actor('write'), run.id, flagged.id);
+
+      // A note on a ticked row is the point: "found, but 2 of 3".
+      await expect(service.setNote(actor('write'), run.id, checked.id, 'Jen 2 ze 3 ks')).resolves.toMatchObject({
+        note: 'Jen 2 ze 3 ks',
+        checkedBy: users.write,
+      });
+      await expect(service.setNote(actor('write'), run.id, flagged.id, 'Vedoucí říká, že je v servisu')).resolves.toMatchObject({
+        note: 'Vedoucí říká, že je v servisu',
+        missing: true,
+      });
+      // Ticking, unticking and flagging keep the note.
+      await service.setNote(actor('write'), run.id, later.id, 'Kousek chybí');
+      await service.check(actor('write'), run.id, later.id);
+      await service.uncheck(actor('write'), run.id, later.id);
+      await service.markMissing(actor('write'), run.id, later.id);
+      await service.unmarkMissing(actor('write'), run.id, later.id);
+
+      expect(store.state.rows.map((r) => r.note).sort()).toEqual(['Jen 2 ze 3 ks', 'Kousek chybí', 'Vedoucí říká, že je v servisu']);
+      expect((await service.get(actor('read'), run.id)).counts).toMatchObject({ expected: 3, checked: 1, missing: 1 });
+    });
+
+    it('can be written on an item found elsewhere or added, once it is checked', async () => {
+      const { store, service, actor, praha, users } = await setup();
+      const stranger = await store.addItem(null, 'Pokladní systém');
+      const hidden = await store.addItem(null, 'Odškrtnuté');
+      const run = await service.start(actor('write'), { locationId: praha.id });
+      store.addRow(run.id, stranger.id, praha.id, { kind: 'elsewhere', checkedAt: new Date(), checkedBy: users.write.id, method: 'scan' });
+      // An unticked found item is hidden from the run: nothing to write a note on.
+      store.addRow(run.id, hidden.id, praha.id, { kind: 'elsewhere' });
+
+      await expect(service.setNote(actor('write'), run.id, stranger.id, 'Patří do Brna')).resolves.toMatchObject({
+        kind: 'elsewhere',
+        note: 'Patří do Brna',
+      });
+      await expectCode(service.setNote(actor('write'), run.id, hidden.id, 'Nic'), 'item_not_in_inventory');
+    });
+
+    it('refuses an item the run does not have, an archived item, an unknown run and a closed run', async () => {
+      const { store, service, actor, praha } = await setup();
+      const listed = await store.addItem(praha.id);
+      const gone = await store.addItem(praha.id, 'Vyřazeno');
+      const outside = await store.addItem(null, 'Jinde');
+      const run = await service.start(actor('write'), { locationId: praha.id });
+      store.itemStore.state.items.find((i) => i.id === gone.id)!.archivedAt = new Date();
+      const auditBefore = store.state.audit.length;
+
+      await expectCode(service.setNote(actor('write'), run.id, outside.id, 'Ne'), 'item_not_in_inventory');
+      await expectCode(service.setNote(actor('write'), run.id, crypto.randomUUID(), 'Ne'), 'item_not_in_inventory');
+      await expectCode(service.setNote(actor('write'), run.id, gone.id, 'Ne'), 'archived');
+      await expectCode(service.setNote(actor('write'), crypto.randomUUID(), listed.id, 'Ne'), 'not_found');
+      await service.cancel(actor('write'), run.id, run.version);
+      await expectCode(service.setNote(actor('write'), run.id, listed.id, 'Ne'), 'inventory_closed');
+
+      expect(store.state.rows.every((r) => r.note === null)).toBe(true);
+      // Only the cancel was audited.
+      expect(store.state.audit).toHaveLength(auditBefore + 1);
+    });
+
+    it('stays on the run after it is finished and reopened', async () => {
+      const { store, service, actor, praha } = await setup();
+      const item = await store.addItem(praha.id);
+      const run = await service.start(actor('write'), { locationId: praha.id });
+      await service.setNote(actor('write'), run.id, item.id, 'Chybí šuplík');
+      const finished = await service.finish(actor('write'), run.id, run.version);
+      await service.reopen(actor('write'), run.id, finished.version);
+
+      expect(await service.listItems(actor('read'), run.id)).toEqual([expect.objectContaining({ note: 'Chybí šuplík' })]);
     });
   });
 

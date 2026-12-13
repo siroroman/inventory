@@ -96,6 +96,7 @@ export function createFakeInventoryStore() {
       method: row.method,
       missing: row.outcome === 'missing',
       moved: row.movedAt !== null,
+      note: row.note,
       // Like the repository: by source, then value, case ignored.
       externalIds: itemStore.state.externalIds
         .filter((e) => e.itemId === row.itemId)
@@ -200,6 +201,7 @@ export function createFakeInventoryStore() {
           movedAt: null,
           movedBy: null,
           outcome: null,
+          note: null,
         });
       }
       return items.length;
@@ -255,6 +257,7 @@ export function createFakeInventoryStore() {
             model: item.model,
             serialNumber: item.serialNumber,
             purchasePrice: item.purchasePrice,
+            note: row.note,
             externalIds: itemStore.state.externalIds
               .filter((e) => e.itemId === row.itemId)
               .map(({ source, value }) => ({ source, value })),
@@ -291,6 +294,14 @@ export function createFakeInventoryStore() {
       row.outcome = null;
       return true;
     },
+    async setNote(inventoryId, itemId, note) {
+      const row = findRow(inventoryId, itemId);
+      // Like the repository: only a change is reported, with what it replaced.
+      if (!row || row.note === note) return undefined;
+      const previous = row.note;
+      row.note = note;
+      return { previous };
+    },
     async findItemByCode(code) {
       const item = itemStore.state.items.find((i) => i.code.toUpperCase() === code.trim().toUpperCase());
       return item && { id: item.id, code: item.code, name: item.name, archived: item.archivedAt !== null, locationId: item.locationId };
@@ -307,6 +318,7 @@ export function createFakeInventoryStore() {
           movedAt: null,
           movedBy: null,
           outcome: null,
+          note: null,
           ...found,
         });
         return true;
@@ -335,6 +347,7 @@ export function createFakeInventoryStore() {
         movedAt: null,
         movedBy: null,
         outcome: null,
+        note: null,
         ...added,
       });
     },
@@ -487,6 +500,7 @@ export function createFakeInventoryStore() {
         movedAt: null,
         movedBy: null,
         outcome: null,
+        note: null,
         ...overrides,
       };
       state.rows.push(row);

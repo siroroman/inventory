@@ -80,6 +80,8 @@ export type RunItem = {
   /** A person flagged the unchecked item of the list as missing (`outcome = 'missing'`). */
   missing: boolean;
   moved: boolean;
+  /** What a person wrote about the item during this run; null for none. */
+  note: string | null;
   /** The item's external IDs, by source and value (case ignored): what is searched and shown on the checklist. */
   externalIds: ExternalId[];
 };
@@ -107,6 +109,8 @@ export type ExportItem = {
   model: string | null;
   serialNumber: string | null;
   purchasePrice: number | null;
+  /** What a person wrote about the item during this run; null for none. */
+  note: string | null;
   externalIds: { source: string; value: string }[];
 };
 
@@ -135,6 +139,7 @@ const runItemColumns = {
   method: inventoryItems.method,
   outcome: inventoryItems.outcome,
   movedAt: inventoryItems.movedAt,
+  note: inventoryItems.note,
   // In the same order as the item detail lists them.
   externalIds: sql<ExternalId[]>`coalesce((
     SELECT json_agg(json_build_object('source', e.source, 'value', e.value) ORDER BY lower(e.source), lower(e.value))
@@ -350,6 +355,7 @@ export function createInventoryRepository(db: DbExecutor) {
           model: items.model,
           serialNumber: items.serialNumber,
           purchasePrice: items.purchasePrice,
+          note: inventoryItems.note,
         })
         .from(inventoryItems)
         .innerJoin(items, eq(items.id, inventoryItems.itemId))
@@ -460,6 +466,23 @@ export function createInventoryRepository(db: DbExecutor) {
         )
         .returning({ id: inventoryItems.id });
       return updated.length > 0;
+    },
+
+    /**
+     * Sets the note of the run's row for an item (null takes it away). Returns the note it had, or
+     * undefined when nothing changed: the same text, or no such row. The row is locked while it is
+     * read and written, so `previous` is exactly what this call replaced (the audit entry says so).
+     */
+    async setNote(inventoryId: string, itemId: string, note: string | null): Promise<{ previous: string | null } | undefined> {
+      const result = await db.execute<{ previous: string | null }>(sql`
+        WITH old AS (
+          SELECT id, note FROM inventory_items
+           WHERE inventory_id = ${inventoryId} AND item_id = ${itemId} FOR UPDATE)
+        UPDATE inventory_items r SET note = ${note}::text
+          FROM old
+         WHERE r.id = old.id AND old.note IS DISTINCT FROM ${note}::text
+        RETURNING old.note AS previous`);
+      return result.rows[0];
     },
 
     /** The item with this ID (case ignored, archived ones too). */
