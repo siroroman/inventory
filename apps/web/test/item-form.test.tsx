@@ -15,6 +15,8 @@ function detail(over: Record<string, unknown> = {}) {
   return {
     ...item({ id }),
     manufactureYear: 2018,
+    invoiceSupplier: 'Gastro Servis s.r.o.',
+    invoiceNumber: 'FA-2024-0117',
     registeredOn: '2019-05-01',
     purchasePrice: 144902.5,
     documentsUrl: null,
@@ -80,6 +82,8 @@ describe('new item', () => {
       model: null,
       serialNumber: null,
       manufactureYear: 2020,
+      invoiceSupplier: null,
+      invoiceNumber: null,
       registeredOn: null,
       purchasePrice: null,
       warrantyUntil: null,
@@ -348,6 +352,50 @@ describe('edit item', () => {
 
     await waitFor(async () =>
       expect(await bodyOf(calls, 'PATCH', `/api/v1/items/${id}`)).toEqual({ purchasePrice: 39440, version: 3 }),
+    );
+  });
+
+  it('has the Faktura block first in Registrace, záruka a servis and sends the invoice with the item', async () => {
+    const calls = api({
+      [`GET /api/v1/items/${id}`]: () => jsonResponse(detail({ version: 3 })),
+      [`PATCH /api/v1/items/${id}`]: () => jsonResponse(detail({ version: 4, invoiceNumber: 'FA-2025-0001' })),
+    });
+    const user = userEvent.setup();
+    renderApp(`/items/${id}/edit`);
+
+    const supplier = await screen.findByLabelText('Dodavatel');
+    const number = screen.getByLabelText('Číslo faktury');
+    expect(supplier).toHaveValue('Gastro Servis s.r.o.');
+    expect(number).toHaveValue('FA-2024-0117');
+    // The block is a labelled group that comes before the registration date.
+    const group = screen.getByRole('group', { name: 'Faktura' });
+    expect(group).toContainElement(supplier);
+    expect(group).toContainElement(number);
+    expect(group.compareDocumentPosition(screen.getByLabelText('Registrováno')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.clear(number);
+    await user.type(number, '  FA-2025-0001 ');
+    await user.click(screen.getByRole('button', { name: 'Uložit' }));
+
+    await waitFor(async () =>
+      expect(await bodyOf(calls, 'PATCH', `/api/v1/items/${id}`)).toEqual({ invoiceNumber: 'FA-2025-0001', version: 3 }),
+    );
+  });
+
+  it('clears the invoice when both fields are emptied', async () => {
+    const calls = api({
+      [`GET /api/v1/items/${id}`]: () => jsonResponse(detail({ version: 3 })),
+      [`PATCH /api/v1/items/${id}`]: () => jsonResponse(detail({ version: 4, invoiceSupplier: null, invoiceNumber: null })),
+    });
+    const user = userEvent.setup();
+    renderApp(`/items/${id}/edit`);
+
+    await user.clear(await screen.findByLabelText('Dodavatel'));
+    await user.clear(screen.getByLabelText('Číslo faktury'));
+    await user.click(screen.getByRole('button', { name: 'Uložit' }));
+
+    await waitFor(async () =>
+      expect(await bodyOf(calls, 'PATCH', `/api/v1/items/${id}`)).toEqual({ invoiceSupplier: null, invoiceNumber: null, version: 3 }),
     );
   });
 

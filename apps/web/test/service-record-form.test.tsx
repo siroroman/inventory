@@ -22,6 +22,8 @@ function itemDetail(over: Record<string, unknown> = {}) {
     model: null,
     serialNumber: null,
     manufactureYear: null,
+    invoiceSupplier: null,
+    invoiceNumber: null,
     registeredOn: null,
     purchasePrice: null,
     warrantyUntil: null,

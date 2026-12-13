@@ -8,7 +8,7 @@ import { ArchiveControl } from '@/components/archive-control';
 import { ArchivedBadge } from '@/components/archived-badge';
 import { DetailFields } from '@/components/detail-fields';
 import { ErrorState } from '@/components/error-state';
-import { Section } from '@/components/section';
+import { Section, sectionTitleClass } from '@/components/section';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -207,6 +207,16 @@ function ItemBody({ item }: { item: ItemDetailDto }) {
       </Section>
 
       <Section title={t('item.sections.warranty')}>
+        <div className="flex flex-col gap-3">
+          <h3 className={sectionTitleClass}>{t('item.sections.invoice')}</h3>
+          <DetailFields
+            rows={[
+              { label: t('item.fields.invoiceSupplier'), value: item.invoiceSupplier },
+              { label: t('item.fields.invoiceNumber'), value: item.invoiceNumber },
+            ]}
+          />
+        </div>
+        <hr className="border-border" />
         <DetailFields
           rows={[
             { label: t('item.fields.registeredOn'), value: date(item.registeredOn) },
