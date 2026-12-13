@@ -28,7 +28,7 @@ export const pendingChecked = (action: RowAction | undefined): boolean | undefin
   action === 'check' ? true : action === 'uncheck' ? false : undefined;
 
 /** The rows with the server's answer for one of them; an item found elsewhere or added drops out once unticked. */
-function withAnswer(rows: InventoryRowsDto, answer: InventoryRowDto): InventoryRowsDto {
+export function withAnswer(rows: InventoryRowsDto, answer: InventoryRowDto): InventoryRowsDto {
   const others = rows.items.filter((row) => row.id !== answer.id);
   return { items: answer.kind === 'expected' || answer.checkedAt ? [...others, answer] : others };
 }

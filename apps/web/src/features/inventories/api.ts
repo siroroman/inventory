@@ -53,6 +53,13 @@ export const unmarkInventoryItemMissing = (id: string, itemId: string) =>
   unwrap(api.api.v1.inventories[':id'].items[':itemId']['unmark-missing'].$post({ param: { id, itemId } }));
 
 /**
+ * Writes the note of an item of a run in progress, or takes it away (`null`). The note belongs to this
+ * run, not to the item; the accountant gets it in the CSV export.
+ */
+export const setInventoryItemNote = (id: string, itemId: string, note: string | null) =>
+  unwrap(api.api.v1.inventories[':id'].items[':itemId'].note.$put({ param: { id, itemId }, json: { note } }));
+
+/**
  * Checks an item by the code on its label. `locationId` is the checklist the scanner was opened
  * from (nothing for the overview). The answer says what happened, see `scanResultSchema`.
  */

@@ -1,4 +1,4 @@
-import type { InventoryDto, InventoryLocationDto } from '@inventory/shared';
+import type { InventoryDto, InventoryLocationDto, InventoryRowDto } from '@inventory/shared';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { ChevronDown, Circle, CircleCheck, CirclePlus, Plus, SearchX } from 'lucide-react';
@@ -21,6 +21,7 @@ import { ChecklistRow } from './checklist-row';
 import { groupRows } from './checklist';
 import { InventoryBreadcrumb } from './inventory-breadcrumb';
 import { InventorySummary, locationFigures, progressOf } from './inventory-summary';
+import { NoteDialog } from './note-dialog';
 import { ScanEntry } from './scan-entry';
 import { ScopeBadge } from './scope-badge';
 import { statusBadge } from './status';
@@ -119,6 +120,11 @@ function ChecklistBody({
   const { done, total } = progressOf(figures);
   const rows = useQuery(inventoryItemsQueryOptions(inventory.id, location.id, inProgress));
   const { pending, tick, flag } = useTickItem(inventory.id, location.id);
+  // The row whose note is open. The dialog reads it from the list, so it shows the note as it is now;
+  // if the row leaves the list meanwhile (somebody unticked it), the one it was opened with stays, so
+  // the typed text is not lost and a save says why it cannot be kept.
+  const [opened, setOpened] = useState<InventoryRowDto | null>(null);
+  const noting = opened && (rows.data?.items.find((row) => row.id === opened.id) ?? opened);
   // The sections start folded (the summary above tells how many rows each holds).
   const [openSections, setOpenSections] = useState<Record<SectionKey, boolean>>({
     unchecked: false,
@@ -138,6 +144,7 @@ function ChecklistBody({
       pending={pending.get(row.id)}
       onToggle={(checked) => tick(row, checked)}
       onToggleMissing={(missing) => flag(row, missing)}
+      onEditNote={() => setOpened(row)}
     />
   );
 
@@ -264,6 +271,9 @@ function ChecklistBody({
       {list}
 
       {canEdit && <ScanEntry inventoryId={inventory.id} locationId={location.id} />}
+      {canEdit && noting && (
+        <NoteDialog inventoryId={inventory.id} locationId={location.id} row={noting} onClose={() => setOpened(null)} />
+      )}
     </>
   );
 }

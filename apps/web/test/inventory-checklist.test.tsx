@@ -41,6 +41,8 @@ type Options = {
   /** Answers a flag as missing; `apply` stores it (or the given change instead) and returns the row. */
   flag?: (row: Row, apply: (change?: Record<string, unknown>) => Response) => Response | Promise<Response>;
   unflag?: (row: Row, apply: () => Response) => Response | Promise<Response>;
+  /** Answers a note; `apply` stores the note the request carried and returns the row. */
+  note?: (row: Row, apply: () => Promise<Response>) => Response | Promise<Response>;
   items?: Handler;
 };
 
@@ -95,6 +97,12 @@ function openChecklist(rows: Row[], options: Options = {}) {
     routes[`${item}/uncheck`] = () => (options.uncheck ? options.uncheck(r, cleared) : cleared());
     routes[`${item}/mark-missing`] = () => (options.flag ? options.flag(r, flagged) : flagged());
     routes[`${item}/unmark-missing`] = () => (options.unflag ? options.unflag(r, unflagged) : unflagged());
+    routes[`PUT ${item.slice('POST '.length)}/note`] = async (request) => {
+      const { note } = (await request.clone().json()) as { note: string | null };
+      // Whatever the row is by now (ticked, flagged): the note changes only itself.
+      const stored = async () => apply(state.rows.find((x) => x.id === r.id) ?? r, { note });
+      return options.note ? options.note(r, stored) : stored();
+    };
   }
   const calls = stubApi(routes);
   return { calls, state, ...renderApp(options.url ?? checklistUrl) };
@@ -894,6 +902,146 @@ describe('inventory checklist', () => {
       expect(screen.queryByRole('button', { name: /chybějící/ })).not.toBeInTheDocument();
       expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
       expect(['Zkontrolováno', 'Nezkontrolováno', 'Nové', 'Chybí'].map(figure)).toEqual(['1', '1', '0', '1']);
+    });
+  });
+
+  describe('notes', () => {
+    const noteButton = (name: string) => screen.getByRole('button', { name: `Přidat poznámku k inventuře: ${name}` });
+    const editButton = (name: string) => screen.getByRole('button', { name: `Upravit poznámku k inventuře: ${name}` });
+    const puts = (calls: Request[]) => calls.filter((call) => call.method === 'PUT');
+    const bodyOf = (call: Request) => call.clone().json();
+
+    it('writes a note for this inventory, shows it under the item and leaves the row where it was', async () => {
+      const { calls } = openChecklist([row('Lednice Liebherr'), row('Váha')]);
+      await rowsLoaded();
+
+      await userEvent.click(noteButton('Lednice Liebherr'));
+      const dialog = await screen.findByRole('dialog', { name: 'Poznámka k inventuře' });
+      expect(within(dialog).getByText(/Platí jen pro tuto inventuru, u položky se neukládá/)).toBeInTheDocument();
+      // Nothing to save until something is written.
+      expect(within(dialog).getByRole('button', { name: 'Uložit' })).toBeDisabled();
+      await userEvent.type(within(dialog).getByRole('textbox', { name: 'Poznámka' }), '  V evidenci 3 ks, nalezeny 2  ');
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Uložit' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(await screen.findByText('Poznámka: V evidenci 3 ks, nalezeny 2')).toBeInTheDocument();
+      expect(await screen.findByText('Uloženo')).toBeInTheDocument();
+      expect(puts(calls)).toHaveLength(1);
+      expect(new URL(puts(calls)[0]!.url).pathname).toMatch(/\/items\/[^/]+\/note$/);
+      // Trimmed, and nothing else was sent: the item is not ticked or flagged by a note.
+      expect(await bodyOf(puts(calls)[0]!)).toEqual({ note: 'V evidenci 3 ks, nalezeny 2' });
+      expect(posts(calls)).toEqual([]);
+      expect(names(group('Nezkontrolované'))).toEqual(['Lednice Liebherr', 'Váha']);
+      // The button now says it edits, and is highlighted by the note it holds.
+      expect(editButton('Lednice Liebherr')).toBeInTheDocument();
+      expect(noteButton('Váha')).toBeInTheDocument();
+    });
+
+    it('can be written on a ticked row and on an item found elsewhere, which stay as they are', async () => {
+      openChecklist([
+        row('Lednice Liebherr', done(roman)),
+        row('Pokladní systém', { kind: 'elsewhere', registeredPath: [ref('LOC-002', 'Centrála Brno')], ...done(roman) }),
+      ]);
+      await rowsLoaded();
+
+      await userEvent.click(noteButton('Lednice Liebherr'));
+      await userEvent.type(await screen.findByRole('textbox', { name: 'Poznámka' }), 'Jen 2 ze 3 ks');
+      await userEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+      await userEvent.click(noteButton('Pokladní systém'));
+      await userEvent.type(await screen.findByRole('textbox', { name: 'Poznámka' }), 'Patří do Brna');
+      await userEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+
+      expect(await screen.findByText('Poznámka: Jen 2 ze 3 ks')).toBeInTheDocument();
+      expect(await screen.findByText('Poznámka: Patří do Brna')).toBeInTheDocument();
+      expect(names(group('Zkontrolované'))).toEqual(['Lednice Liebherr']);
+      expect(names(group('Nové'))).toEqual(['Pokladní systém']);
+      expect(screen.getByRole('checkbox', { name: 'Lednice Liebherr' })).toBeChecked();
+    });
+
+    it('opens with the note that is there, changes it, and takes it away', async () => {
+      const { calls } = openChecklist([row('Lednice Liebherr', { note: 'Nalezeny 2 ze 3 ks' })]);
+      await rowsLoaded();
+      expect(screen.getByText('Poznámka: Nalezeny 2 ze 3 ks')).toBeInTheDocument();
+
+      await userEvent.click(editButton('Lednice Liebherr'));
+      const field = await screen.findByRole('textbox', { name: 'Poznámka' });
+      expect(field).toHaveValue('Nalezeny 2 ze 3 ks');
+      expect(field).toHaveAttribute('maxlength', '500');
+      await userEvent.clear(field);
+      await userEvent.type(field, 'Nalezeny 2 ze 3 ks, 1 ks u opravy');
+      await userEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+      expect(await screen.findByText('Poznámka: Nalezeny 2 ze 3 ks, 1 ks u opravy')).toBeInTheDocument();
+
+      await userEvent.click(editButton('Lednice Liebherr'));
+      await userEvent.click(await screen.findByRole('button', { name: 'Smazat poznámku' }));
+
+      await waitFor(() => expect(screen.queryByText(/^Poznámka:/)).not.toBeInTheDocument());
+      expect(await bodyOf(puts(calls)[1]!)).toEqual({ note: null });
+      expect(noteButton('Lednice Liebherr')).toBeInTheDocument();
+    });
+
+    it('takes a blank text for no note: nothing to save when there was none, a removal when there was', async () => {
+      const { calls } = openChecklist([row('Lednice Liebherr', { note: 'Poškozeno' }), row('Váha')]);
+      await rowsLoaded();
+
+      await userEvent.click(noteButton('Váha'));
+      await userEvent.type(await screen.findByRole('textbox', { name: 'Poznámka' }), '   ');
+      expect(screen.getByRole('button', { name: 'Uložit' })).toBeDisabled();
+      await userEvent.click(screen.getByRole('button', { name: 'Zrušit' }));
+      expect(screen.queryByRole('button', { name: 'Smazat poznámku' })).not.toBeInTheDocument();
+
+      await userEvent.click(editButton('Lednice Liebherr'));
+      await userEvent.clear(await screen.findByRole('textbox', { name: 'Poznámka' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+
+      await waitFor(() => expect(screen.queryByText(/^Poznámka:/)).not.toBeInTheDocument());
+      expect(puts(calls)).toHaveLength(1);
+      expect(await bodyOf(puts(calls)[0]!)).toEqual({ note: null });
+    });
+
+    it('closes without saving on Zrušit', async () => {
+      const { calls } = openChecklist([row('Lednice Liebherr')]);
+      await rowsLoaded();
+
+      await userEvent.click(noteButton('Lednice Liebherr'));
+      await userEvent.type(await screen.findByRole('textbox', { name: 'Poznámka' }), 'Rozmyslel jsem si to');
+      await userEvent.click(screen.getByRole('button', { name: 'Zrušit' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(puts(calls)).toHaveLength(0);
+      expect(screen.queryByText(/^Poznámka:/)).not.toBeInTheDocument();
+    });
+
+    it('says why it was not saved and keeps what was typed', async () => {
+      openChecklist([row('Lednice Liebherr')], { note: () => problem(409, 'inventory_closed') });
+      await rowsLoaded();
+
+      await userEvent.click(noteButton('Lednice Liebherr'));
+      await userEvent.type(await screen.findByRole('textbox', { name: 'Poznámka' }), 'Nalezeny 2 ze 3 ks');
+      await userEvent.click(screen.getByRole('button', { name: 'Uložit' }));
+
+      expect(await within(screen.getByRole('dialog')).findByRole('alert')).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'Poznámka' })).toHaveValue('Nalezeny 2 ze 3 ks');
+      expect(screen.queryByText(/^Poznámka:/)).not.toBeInTheDocument();
+    });
+
+    it('shows a reader the notes without a button', async () => {
+      openChecklist([row('Lednice Liebherr', { note: 'Nalezeny 2 ze 3 ks' })], { role: 'read' });
+      await rowsLoaded();
+      expect(screen.getByText('Poznámka: Nalezeny 2 ze 3 ks')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /poznámku k inventuře/ })).not.toBeInTheDocument();
+    });
+
+    it('keeps the notes of a finished run, read-only', async () => {
+      openChecklist([row('Lednice Liebherr', { note: 'Nalezeny 2 ze 3 ks', ...done(roman) })], {
+        run: { status: 'finished', endedAt: '2026-10-04T14:02:00.000Z', endedBy: jan },
+      });
+      await rowsLoaded();
+      expect(screen.getByText('Poznámka: Nalezeny 2 ze 3 ks')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /poznámku k inventuře/ })).not.toBeInTheDocument();
     });
   });
 
