@@ -185,8 +185,6 @@
       "contacts": "Kontakty",
       "inheritedContacts": "Kontakty z: {{name}}"
     },
-    "call": "Zavolat: {{who}}",
-    "email": "Napsat e-mail: {{who}}",
     "subLocations": "Podlokality ({{count}})",
     "items": "Položky ({{count}})",
     "itemsEmptyTitle": "Žádné položky",
@@ -229,33 +227,51 @@
     "typeRequired": "Vyberte typ lokality.",
     "addressTooLong": "Adresa může mít nejvýše {{max}} znaků.",
     "noteTooLong": "Poznámka může mít nejvýše {{max}} znaků.",
-    "contacts": "Kontakty",
-    "contactsHint": "Např. majitel budovy, správce nebo telefon na prodejnu. U každého kontaktu vyplňte telefon nebo e-mail.",
-    "contactGroup": "Kontakt {{n}}",
-    "contactRole": "Role",
-    "contactRolePlaceholder": "Např. Správce",
-    "contactName": "Jméno",
-    "contactPhone": "Telefon",
-    "contactEmail": "E-mail",
-    "addContact": "Přidat kontakt",
-    "removeContact": "Odebrat kontakt {{n}}",
-    "contactRoleRequired": "Zadejte roli, např. Správce.",
-    "contactRoleTooLong": "Role může mít nejvýše {{max}} znaků.",
-    "contactNameTooLong": "Jméno může mít nejvýše {{max}} znaků.",
-    "contactReachRequired": "Zadejte telefon nebo e-mail.",
-    "contactPhoneInvalid": "Zadejte platné telefonní číslo, např. +420 601 123 456.",
-    "contactEmailInvalid": "Zadejte platný e-mail.",
-    "contactRoles": {
-      "owner": "Majitel budovy",
-      "manager": "Správce budovy",
-      "store": "Prodejna",
-      "head": "Vedoucí",
-      "maintenance": "Údržba"
-    },
     "save": "Uložit",
     "saving": "Ukládám…",
     "cancel": "Zrušit",
     "reload": "Načíst aktuální údaje"
+  },
+  "contactsForm": {
+    "title": "Kontakty",
+    "group": "Kontakt {{n}}",
+    "role": "Role",
+    "name": "Jméno",
+    "phone": "Telefon",
+    "email": "E-mail",
+    "add": "Přidat kontakt",
+    "remove": "Odebrat kontakt {{n}}",
+    "roleRequired": "Zadejte roli, např. Správce.",
+    "roleTooLong": "Role může mít nejvýše {{max}} znaků.",
+    "nameTooLong": "Jméno může mít nejvýše {{max}} znaků.",
+    "reachRequired": "Zadejte telefon nebo e-mail.",
+    "phoneInvalid": "Zadejte platné telefonní číslo, např. +420 601 123 456.",
+    "emailInvalid": "Zadejte platný e-mail.",
+    "location": {
+      "hint": "Např. majitel budovy, správce nebo telefon na prodejnu. U každého kontaktu vyplňte telefon nebo e-mail.",
+      "rolePlaceholder": "Např. Správce",
+      "roles": {
+        "owner": "Majitel budovy",
+        "manager": "Správce budovy",
+        "store": "Prodejna",
+        "head": "Vedoucí",
+        "maintenance": "Údržba"
+      }
+    },
+    "provider": {
+      "hint": "Např. dispečink, technik nebo obchodní zástupce. U každého kontaktu vyplňte telefon nebo e-mail. První kontakt je hlavní: ukazuje se v seznamech.",
+      "rolePlaceholder": "Např. Technik",
+      "roles": {
+        "dispatch": "Dispečink",
+        "technician": "Technik",
+        "sales": "Obchod",
+        "invoicing": "Fakturace"
+      }
+    }
+  },
+  "contactList": {
+    "call": "Zavolat: {{who}}",
+    "email": "Napsat e-mail: {{who}}"
   },
   "item": {
     "breadcrumb": "Umístění",

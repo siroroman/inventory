@@ -1,46 +1,7 @@
 import { z } from 'zod';
-import {
-  codeRef,
-  emailAddress,
-  hasChange,
-  humanCode,
-  nullableText,
-  pageOf,
-  phoneNumber,
-  recordFields,
-  requiredText,
-} from './fields.ts';
+import { codeRef, hasChange, humanCode, nullableText, pageOf, recordFields, requiredText } from './fields.ts';
+import { contactListInput, contactSchema } from './contacts.ts';
 import { archivedQuery, searchPageQuery, versionField } from './http.ts';
-
-/** Longest text each field of a contact takes; the location form checks the same limits. */
-export const contactLimits = { role: 60, name: 120, phone: 30, email: 254 } as const;
-
-/** The most contacts one location keeps. */
-export const MAX_LOCATION_CONTACTS = 20;
-
-/** Someone to reach for a location: "Správce", "Jan Novák", "+420 601 123 456". */
-export const locationContactSchema = z.object({
-  role: z.string(),
-  name: z.string().nullable(),
-  phone: z.string().nullable(),
-  email: z.string().nullable(),
-});
-export type LocationContactDto = z.infer<typeof locationContactSchema>;
-
-/** A contact as sent: a role and a phone or an email (or both); a missing name, phone or email is none. */
-export const locationContactInput = z
-  .strictObject({
-    role: requiredText(contactLimits.role),
-    name: nullableText(contactLimits.name),
-    phone: phoneNumber.nullable(),
-    email: emailAddress.nullable(),
-  })
-  .partial({ name: true, phone: true, email: true })
-  .refine((contact) => Boolean(contact.phone || contact.email), {
-    message: 'A phone or an email is required',
-    path: ['phone'],
-  });
-export type LocationContactInput = z.infer<typeof locationContactInput>;
 
 export const locationSchema = z.object({
   ...recordFields,
@@ -68,13 +29,13 @@ export type LocationDto = z.infer<typeof locationSchema>;
 export const locationListSchema = pageOf(locationSchema);
 
 /** The contacts of one location above the one shown. */
-export const inheritedContactsSchema = z.object({ location: codeRef, contacts: z.array(locationContactSchema) });
+export const inheritedContactsSchema = z.object({ location: codeRef, contacts: z.array(contactSchema) });
 export type InheritedContactsDto = z.infer<typeof inheritedContactsSchema>;
 
 /** A location as its detail screen shows it: with its contacts and those of the locations above it. */
 export const locationDetailSchema = locationSchema.extend({
   /** In the order they were entered. */
-  contacts: z.array(locationContactSchema),
+  contacts: z.array(contactSchema),
   /** The nearest location above first; only the ones that have contacts. */
   inheritedContacts: z.array(inheritedContactsSchema),
 });
@@ -95,7 +56,7 @@ const locationFields = {
   address: nullableText(locationLimits.address),
   note: nullableText(locationLimits.note),
   /** In the order to show them. */
-  contacts: z.array(locationContactInput).max(MAX_LOCATION_CONTACTS),
+  contacts: contactListInput,
 };
 
 const optionalLocationFields = { parentId: true, locationTypeId: true, address: true, note: true, contacts: true } as const;

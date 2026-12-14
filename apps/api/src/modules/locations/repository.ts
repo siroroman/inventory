@@ -1,3 +1,4 @@
+import type { ContactInput } from '@inventory/shared';
 import { and, asc, count, eq, getTableColumns, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/client.ts';
 import { afterName, afterPath, type Page, toPage } from '../../db/pagination.ts';
@@ -9,9 +10,6 @@ export type Location = typeof locations.$inferSelect;
 export type LocationType = typeof locationTypes.$inferSelect;
 export type LocationWithType = Location & { type: Pick<LocationType, 'id' | 'code' | 'name'> | null };
 export type LocationContact = typeof locationContacts.$inferSelect;
-
-/** A contact to store: a missing name, phone or email is none. */
-export type ContactInput = { role: string; name?: string | null; phone?: string | null; email?: string | null };
 
 type LocationFields = Pick<
   typeof locations.$inferInsert,

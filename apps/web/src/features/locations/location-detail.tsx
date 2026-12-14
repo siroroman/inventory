@@ -6,6 +6,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArchiveControl } from '@/components/archive-control';
 import { ArchivedBadge } from '@/components/archived-badge';
+import { ContactList } from '@/components/contact-list';
 import { ErrorState } from '@/components/error-state';
 import { EmptyState, PagedList } from '@/components/paged-list';
 import { sectionTitleClass } from '@/components/section';
@@ -24,7 +25,6 @@ import {
   locationQueryOptions,
   restoreLocation,
 } from './api';
-import { ContactList } from './location-contacts';
 import { useLocationRows } from './location-list';
 import { hasSubLocations } from './sub-locations';
 
