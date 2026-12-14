@@ -12,6 +12,9 @@ import { providerListQueryOptions } from './api';
 
 const brandNames = (provider: ServiceProviderDetailDto) => provider.manufacturers.map((brand) => brand.name).join(', ');
 
+/** The number of the main (first) contact; the other contacts are on the detail. */
+const mainPhone = (provider: ServiceProviderDetailDto) => provider.contacts[0]?.phone ?? null;
+
 /** Suppliers tab: the service providers by name, or the matches of a search; or the archived ones. */
 export function ServiceProvidersPanel({
   q,
@@ -44,14 +47,14 @@ export function ServiceProvidersPanel({
       ),
     },
     { header: t('home.suppliers.columns.code'), className: 'w-32', cell: (provider) => provider.code },
-    { header: t('home.suppliers.columns.phone'), cell: (provider) => provider.phone ?? t('common.empty') },
+    { header: t('home.suppliers.columns.phone'), cell: (provider) => mainPhone(provider) ?? t('common.empty') },
     {
       header: t('home.suppliers.columns.brands'),
       cell: (provider) => <span title={brandNames(provider)}>{brandNames(provider) || t('common.empty')}</span>,
     },
   ];
 
-  // The card is one link to the supplier; its phone is called from the detail.
+  // The card is one link to the supplier; its contacts are called from the detail.
   const card = (provider: ServiceProviderDetailDto) => (
     <Link to="/service-providers/$id" params={{ id: provider.id }} className="block">
       <p className="text-[15px] font-semibold">
@@ -59,7 +62,7 @@ export function ServiceProvidersPanel({
         {provider.archivedAt && <ArchivedBadge className="ml-2 align-middle" />}
       </p>
       <p className="mt-1 text-sm text-muted-foreground">
-        {[provider.code, provider.phone].filter(Boolean).join(' · ')}
+        {[provider.code, mainPhone(provider)].filter(Boolean).join(' · ')}
       </p>
       {brandNames(provider) && <p className="text-sm text-muted-foreground">{brandNames(provider)}</p>}
     </Link>

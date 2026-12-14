@@ -1,18 +1,22 @@
-import type { LocationContactDto } from '@inventory/shared';
+import type { ContactDto } from '@inventory/shared';
 import { useTranslation } from 'react-i18next';
 import { ContactButtons } from '@/components/contact-buttons';
 
 /** Who a contact is, for the buttons' labels: "Správce Jan Novák". */
-const whoOf = (contact: LocationContactDto) => [contact.role, contact.name].filter(Boolean).join(' ');
+export const contactWho = (contact: Pick<ContactDto, 'role' | 'name'>) =>
+  [contact.role, contact.name].filter(Boolean).join(' ');
 
-/** A location's contacts as the detail lists them: who, the number and the address, and the buttons to reach them. */
-export function ContactList({ contacts }: { contacts: LocationContactDto[] }) {
+/**
+ * The contacts of a location or a supplier as a detail lists them: who, the number and the address,
+ * and the buttons to reach them.
+ */
+export function ContactList({ contacts }: { contacts: ContactDto[] }) {
   const { t } = useTranslation();
   return (
     // Narrow on a wide screen, so the buttons stay next to the number they call.
     <ul className="flex flex-col gap-3 sm:max-w-md">
       {contacts.map((contact, index) => {
-        const who = whoOf(contact);
+        const who = contactWho(contact);
         return (
           // biome-ignore lint/suspicious/noArrayIndexKey: contacts have no id and a save replaces the whole list
           <li key={index} className="flex items-center justify-between gap-3">
@@ -27,7 +31,7 @@ export function ContactList({ contacts }: { contacts: LocationContactDto[] }) {
             <ContactButtons
               phone={contact.phone}
               email={contact.email}
-              labels={{ call: t('locationDetail.call', { who }), email: t('locationDetail.email', { who }) }}
+              labels={{ call: t('contactList.call', { who }), email: t('contactList.email', { who }) }}
             />
           </li>
         );

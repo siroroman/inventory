@@ -5,7 +5,11 @@ import type { Transact } from '../../db/transaction.ts';
 import { DomainError } from '../../errors.ts';
 import { changedFields, initialFields } from '../audit/changes.ts';
 import { type AuditRepository, createAuditRepository } from '../audit/repository.ts';
-import { createServiceProviderRepository, type ServiceProviderRepository } from '../service-providers/repository.ts';
+import {
+  createServiceProviderRepository,
+  type ServiceProviderContact,
+  type ServiceProviderRepository,
+} from '../service-providers/repository.ts';
 import {
   createManufacturerRepository,
   type Manufacturer,
@@ -30,8 +34,16 @@ export const manufacturerRepos = (db: DbExecutor): ManufacturerRepos => ({
 /** `repos` serves reads; every write runs through `transact` together with its audit entry. */
 export type ManufacturerDeps = { repos: ManufacturerRepos; transact: Transact<ManufacturerRepos> };
 
+/** A ranked provider with who to reach, in the order the contacts were entered. */
+export type RankedProviderWithContacts = RankedProvider & { contacts: ServiceProviderContact[] };
+
 /** A manufacturer with its service providers in the order to contact them. */
-export type ManufacturerDetail = Manufacturer & { providers: RankedProvider[] };
+export type ManufacturerDetail = Manufacturer & { providers: RankedProviderWithContacts[] };
+
+async function withContacts(r: ManufacturerRepos, providers: RankedProvider[]): Promise<RankedProviderWithContacts[]> {
+  const contacts = await r.serviceProviders.listContacts(providers.map((provider) => provider.id));
+  return providers.map((provider) => ({ ...provider, contacts: contacts.get(provider.id) ?? [] }));
+}
 
 export type CreateManufacturerInput = { name: string; note?: string | null };
 export type UpdateManufacturerInput = Partial<CreateManufacturerInput> & { version: number };
@@ -82,7 +94,7 @@ export function createManufacturerService({ repos, transact }: ManufacturerDeps)
       assertRole(actor, 'read');
       const row = await repos.manufacturers.findById(id);
       if (!row) throw new DomainError('not_found');
-      return { ...row, providers: await repos.manufacturers.listProviders(id) };
+      return { ...row, providers: await withContacts(repos, await repos.manufacturers.listProviders(id)) };
     },
 
     /** Active manufacturers by name, plus the total for the list heading. */
@@ -149,7 +161,7 @@ export function createManufacturerService({ repos, transact }: ManufacturerDeps)
      * archived); an empty list clears the order.
      * There is no version: the last saved order wins.
      */
-    async setProviders(actor: Actor, id: string, providerIds: string[]): Promise<RankedProvider[]> {
+    async setProviders(actor: Actor, id: string, providerIds: string[]): Promise<RankedProviderWithContacts[]> {
       assertRole(actor, 'write');
       return transact(async (r) => {
         const current = await r.manufacturers.findById(id);
@@ -177,7 +189,7 @@ export function createManufacturerService({ repos, transact }: ManufacturerDeps)
             changes: { providers: { from: before, to: providerIds } },
           });
         }
-        return r.manufacturers.listProviders(id);
+        return withContacts(r, await r.manufacturers.listProviders(id));
       });
     },
 

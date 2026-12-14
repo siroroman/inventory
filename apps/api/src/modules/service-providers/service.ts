@@ -1,14 +1,16 @@
+import type { ContactInput } from '@inventory/shared';
 import { type Actor, assertRole } from '../../auth/roles.ts';
 import type { DbExecutor } from '../../db/client.ts';
 import type { Page } from '../../db/pagination.ts';
 import type { Transact } from '../../db/transaction.ts';
 import { DomainError } from '../../errors.ts';
-import { changedFields, initialFields } from '../audit/changes.ts';
+import { changedFields, contactLabels, initialFields } from '../audit/changes.ts';
 import { type AuditRepository, createAuditRepository } from '../audit/repository.ts';
 import { createManufacturerRepository, type ManufacturerRepository } from '../manufacturers/repository.ts';
 import {
   createServiceProviderRepository,
   type ServiceProvider,
+  type ServiceProviderContact,
   type ServiceProviderFilter,
   type ServiceProviderRepository,
   type ServicedBrand,
@@ -30,23 +32,28 @@ export const serviceProviderRepos = (db: DbExecutor): ServiceProviderRepos => ({
 /** `repos` serves reads; every write runs through `transact` together with its audit entry. */
 export type ServiceProviderDeps = { repos: ServiceProviderRepos; transact: Transact<ServiceProviderRepos> };
 
-/** A provider with the brands it services and its priority for each. */
-export type ServiceProviderDetail = ServiceProvider & { manufacturers: ServicedBrand[] };
+/** A provider with who to reach (in their order) and the brands it services, with its priority for each. */
+export type ServiceProviderDetail = ServiceProvider & {
+  contacts: ServiceProviderContact[];
+  manufacturers: ServicedBrand[];
+};
 
 export type CreateServiceProviderInput = {
   name: string;
-  contactPerson?: string | null;
-  phone?: string | null;
-  email?: string | null;
   web?: string | null;
   note?: string | null;
+  /** Who to reach, in the order to show them; sending it replaces the whole list. */
+  contacts?: ContactInput[];
   /** The brands the provider services (see `setManufacturers`). */
   manufacturerIds?: string[];
 };
 export type UpdateServiceProviderInput = Partial<CreateServiceProviderInput> & { version: number };
 
-const AUDITED = ['code', 'name', 'contactPerson', 'phone', 'email', 'web', 'note'] as const;
-const EDITABLE = ['name', 'contactPerson', 'phone', 'email', 'web', 'note'] as const;
+const AUDITED = ['code', 'name', 'web', 'note'] as const;
+const EDITABLE = ['name', 'web', 'note'] as const;
+
+const contactKey = (contact: ContactInput) =>
+  JSON.stringify([contact.role, contact.name ?? null, contact.phone ?? null, contact.email ?? null]);
 
 async function loadCurrent(r: ServiceProviderRepos, id: string, version: number): Promise<ServiceProvider> {
   const current = await r.serviceProviders.findById(id);
@@ -89,8 +96,23 @@ async function applyBrands(r: ServiceProviderRepos, actor: Actor, providerId: st
   return { manufacturers: { from: before, to: [...before.filter((m) => !removed.includes(m)), ...added] } };
 }
 
-async function withBrands(r: ServiceProviderRepos, row: ServiceProvider): Promise<ServiceProviderDetail> {
-  return { ...row, manufacturers: await r.serviceProviders.listManufacturers(row.id) };
+/**
+ * Makes `contacts` the provider's list, inside the caller's transaction. Returns the audit change
+ * (`contacts: {from, to}` as labels), or undefined when the list is as it was, in which case nothing
+ * is written. The provider's own entry and version bump are the caller's.
+ */
+async function applyContacts(r: ServiceProviderRepos, actor: Actor, providerId: string, contacts: ContactInput[]) {
+  const before = (await r.serviceProviders.listContacts([providerId])).get(providerId) ?? [];
+  if (before.length === contacts.length && before.every((contact, i) => contactKey(contact) === contactKey(contacts[i]!))) {
+    return undefined;
+  }
+  await r.serviceProviders.replaceContacts(providerId, contacts, actor.id);
+  return { contacts: { from: contactLabels(before), to: contactLabels(contacts) } };
+}
+
+async function withDetail(r: ServiceProviderRepos, row: ServiceProvider): Promise<ServiceProviderDetail> {
+  const contacts = await r.serviceProviders.listContacts([row.id]);
+  return { ...row, contacts: contacts.get(row.id) ?? [], manufacturers: await r.serviceProviders.listManufacturers(row.id) };
 }
 
 export function createServiceProviderService({ repos, transact }: ServiceProviderDeps) {
@@ -118,7 +140,7 @@ export function createServiceProviderService({ repos, transact }: ServiceProvide
       assertRole(actor, 'read');
       const row = await repos.serviceProviders.findById(id);
       if (!row) throw new DomainError('not_found');
-      return { ...row, manufacturers: await repos.serviceProviders.listManufacturers(id) };
+      return withDetail(repos, row);
     },
 
     /** Active (or archived) providers by name with their brands, plus the total for the list heading. */
@@ -132,8 +154,16 @@ export function createServiceProviderService({ repos, transact }: ServiceProvide
         repos.serviceProviders.list(filter, page),
         repos.serviceProviders.count(filter),
       ]);
-      const brands = await repos.serviceProviders.listManufacturersOf(result.items.map((row) => row.id));
-      const items = result.items.map((row) => ({ ...row, manufacturers: brands.get(row.id) ?? [] }));
+      const ids = result.items.map((row) => row.id);
+      const [brands, contacts] = await Promise.all([
+        repos.serviceProviders.listManufacturersOf(ids),
+        repos.serviceProviders.listContacts(ids),
+      ]);
+      const items = result.items.map((row) => ({
+        ...row,
+        contacts: contacts.get(row.id) ?? [],
+        manufacturers: brands.get(row.id) ?? [],
+      }));
       return { ...result, items, total };
     },
 
@@ -142,29 +172,27 @@ export function createServiceProviderService({ repos, transact }: ServiceProvide
       return transact(async (r) => {
         const row = await r.serviceProviders.insert({
           name: input.name,
-          contactPerson: input.contactPerson ?? null,
-          phone: input.phone ?? null,
-          email: input.email ?? null,
           web: input.web ?? null,
           note: input.note ?? null,
           createdBy: actor.id,
         });
+        const contacts = await applyContacts(r, actor, row.id, input.contacts ?? []);
         const brands = await applyBrands(r, actor, row.id, input.manufacturerIds ?? []);
         await r.audit.record({
           userId: actor.id,
           entityType: 'service_provider',
           entityId: row.id,
           action: 'create',
-          changes: { ...initialFields(row, AUDITED), ...brands },
+          changes: { ...initialFields(row, AUDITED), ...contacts, ...brands },
         });
-        return withBrands(r, row);
+        return withDetail(r, row);
       });
     },
 
     /**
-     * Edits the sent fields and, when `manufacturerIds` is sent, the brands in the same transaction
-     * (see `setManufacturers`). A save that changes nothing but leaves the brands as they are
-     * writes nothing; any other save bumps the version once.
+     * Edits the sent fields and, when `contacts` or `manufacturerIds` are sent, the whole list of
+     * contacts and the brands in the same transaction (see `setManufacturers`). A save that sends
+     * only lists that are as they were writes nothing; any other save bumps the version once.
      */
     async update(actor: Actor, id: string, input: UpdateServiceProviderInput): Promise<ServiceProviderDetail> {
       assertRole(actor, 'write');
@@ -172,8 +200,10 @@ export function createServiceProviderService({ repos, transact }: ServiceProvide
         const current = await loadCurrent(r, id, input.version);
         if (current.archivedAt) throw new DomainError('archived');
         const patch = Object.fromEntries(EDITABLE.filter((f) => input[f] !== undefined).map((f) => [f, input[f]]));
+        const contacts = input.contacts && (await applyContacts(r, actor, id, input.contacts));
         const brands = input.manufacturerIds && (await applyBrands(r, actor, id, input.manufacturerIds));
-        if (input.manufacturerIds && !brands && Object.keys(patch).length === 0) return withBrands(r, current);
+        const listsSent = input.contacts !== undefined || input.manufacturerIds !== undefined;
+        if (listsSent && !contacts && !brands && Object.keys(patch).length === 0) return withDetail(r, current);
 
         const updated = await r.serviceProviders.update(id, input.version, { ...patch, updatedBy: actor.id });
         if (!updated) throw new DomainError('conflict');
@@ -182,9 +212,9 @@ export function createServiceProviderService({ repos, transact }: ServiceProvide
           entityType: 'service_provider',
           entityId: id,
           action: 'update',
-          changes: { ...changedFields(current, updated, AUDITED), ...brands },
+          changes: { ...changedFields(current, updated, AUDITED), ...contacts, ...brands },
         });
-        return withBrands(r, updated);
+        return withDetail(r, updated);
       });
     },
 
@@ -205,7 +235,7 @@ export function createServiceProviderService({ repos, transact }: ServiceProvide
         const current = await loadCurrent(r, id, version);
         if (current.archivedAt) throw new DomainError('archived');
         const brands = await applyBrands(r, actor, id, manufacturerIds);
-        if (!brands) return withBrands(r, current);
+        if (!brands) return withDetail(r, current);
 
         const touched = await r.serviceProviders.update(id, version, { updatedBy: actor.id });
         if (!touched) throw new DomainError('conflict');
@@ -216,7 +246,7 @@ export function createServiceProviderService({ repos, transact }: ServiceProvide
           action: 'update',
           changes: brands,
         });
-        return withBrands(r, touched);
+        return withDetail(r, touched);
       });
     },
 

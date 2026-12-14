@@ -1,5 +1,15 @@
 export type FieldChange = { from: unknown; to: unknown };
 
+/**
+ * How the audit log shows a list of contacts: one label per contact, "Správce · Jan Novák ·
+ * +420 601 123 456", in the order of the list. Two lists are the same when their labels are.
+ */
+export function contactLabels(
+  contacts: readonly { role: string; name?: string | null; phone?: string | null; email?: string | null }[],
+): string[] {
+  return contacts.map((contact) => [contact.role, contact.name, contact.phone, contact.email].filter(Boolean).join(' · '));
+}
+
 /** The audit change set of an update: only the fields whose value actually changed. */
 export function changedFields<T extends object>(
   before: T,

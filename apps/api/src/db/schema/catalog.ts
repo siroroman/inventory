@@ -3,6 +3,7 @@ import {
   check,
   foreignKey,
   index,
+  integer,
   pgSequence,
   pgTable,
   primaryKey,
@@ -38,9 +39,7 @@ export const serviceProviders = pgTable(
       .notNull()
       .default(sql`format_code('SUP', nextval('service_provider_code_seq'), 3)`),
     name: text().notNull(),
-    contactPerson: text(),
-    phone: text(),
-    email: text(),
+    // Who to reach is in `service_provider_contacts`; `web` is the company's own site.
     web: text(),
     note: text(),
     ...auditColumns(),
@@ -48,6 +47,41 @@ export const serviceProviders = pgTable(
   (t) => [
     unique('service_providers_code_key').on(t.code),
     check('service_providers_name_not_blank', sql`btrim(${t.name}) <> ''`),
+  ],
+);
+
+/**
+ * People and numbers to reach for a service provider (the dispatcher, the technician, the office).
+ * The form saves the whole list at once, so rows are replaced, never edited; `sort_order` keeps the
+ * order entered. The same shape as `location_contacts`.
+ */
+export const serviceProviderContacts = pgTable(
+  'service_provider_contacts',
+  {
+    id: id(),
+    serviceProviderId: uuid().notNull(),
+    sortOrder: integer().notNull(),
+    role: text().notNull(),
+    name: text(),
+    phone: text(),
+    email: text(),
+    ...createdColumns(),
+  },
+  (t) => [
+    // Named explicitly: the generated name exceeds Postgres' 63-character identifier limit.
+    foreignKey({
+      name: 'service_provider_contacts_provider_id_fk',
+      columns: [t.serviceProviderId],
+      foreignColumns: [serviceProviders.id],
+    }).onDelete('restrict'),
+    // Also the index on the foreign key: service_provider_id leads.
+    unique('service_provider_contacts_provider_id_sort_order_key').on(t.serviceProviderId, t.sortOrder),
+    check('service_provider_contacts_role_not_blank', sql`btrim(${t.role}) <> ''`),
+    // A contact nobody can call or write to is no contact.
+    check(
+      'service_provider_contacts_phone_or_email',
+      sql`coalesce(btrim(${t.phone}), '') <> '' OR coalesce(btrim(${t.email}), '') <> ''`,
+    ),
   ],
 );
 

@@ -50,11 +50,32 @@ export const seedLocations: SeedLocation[] = [
 ];
 
 export const seedProviders = [
-  { name: 'Gastro Servis Novák s.r.o.', contactPerson: 'Jan Novák', phone: '+420 601 111 222', email: 'servis@gastro-novak.example', web: 'https://gastro-novak.example' },
-  { name: 'Chladservis Dvořák', contactPerson: 'Tomáš Dvořák', phone: '+420 602 333 444', email: 'dvorak@chladservis.example' },
-  { name: 'Elektro Kučera', contactPerson: 'Pavel Kučera', phone: '+420 603 555 666' },
-  { name: 'Klima Plus a.s.', contactPerson: 'Eva Svobodová', phone: '+420 604 777 888', email: 'objednavky@klimaplus.example', web: 'https://klimaplus.example' },
-  { name: 'Technoservis Brno', contactPerson: 'Martin Říha', phone: '+420 605 999 000', note: 'Pouze Morava.' },
+  {
+    name: 'Gastro Servis Novák s.r.o.',
+    web: 'https://gastro-novak.example',
+    contacts: [
+      { role: 'Dispečink', phone: '+420 601 111 222', email: 'servis@gastro-novak.example' },
+      { role: 'Technik', name: 'Jan Novák', phone: '+420 601 111 333' },
+    ],
+  },
+  {
+    name: 'Chladservis Dvořák',
+    contacts: [{ role: 'Kontaktní osoba', name: 'Tomáš Dvořák', phone: '+420 602 333 444', email: 'dvorak@chladservis.example' }],
+  },
+  { name: 'Elektro Kučera', contacts: [{ role: 'Kontaktní osoba', name: 'Pavel Kučera', phone: '+420 603 555 666' }] },
+  {
+    name: 'Klima Plus a.s.',
+    web: 'https://klimaplus.example',
+    contacts: [
+      { role: 'Objednávky', email: 'objednavky@klimaplus.example' },
+      { role: 'Kontaktní osoba', name: 'Eva Svobodová', phone: '+420 604 777 888' },
+    ],
+  },
+  {
+    name: 'Technoservis Brno',
+    note: 'Pouze Morava.',
+    contacts: [{ role: 'Kontaktní osoba', name: 'Martin Říha', phone: '+420 605 999 000' }],
+  },
 ] as const;
 
 type ProviderName = (typeof seedProviders)[number]['name'];

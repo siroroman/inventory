@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { Db } from '../../src/db/client.ts';
 import {
   inventories,
@@ -9,6 +9,7 @@ import {
   locations,
   locationTypes,
   manufacturers,
+  serviceProviderContacts,
   serviceProviders,
   serviceRecordDocuments,
   serviceRecords,
@@ -65,6 +66,23 @@ export async function insertProvider(
   const [row] = await db
     .insert(serviceProviders)
     .values({ name: 'Servis Novák s.r.o.', ...overrides })
+    .returning();
+  return row!;
+}
+
+/** A contact of a provider; `sortOrder` is the next free place unless given. */
+export async function insertProviderContact(
+  db: Db,
+  serviceProviderId: string,
+  overrides: Partial<typeof serviceProviderContacts.$inferInsert> = {},
+) {
+  const [counted] = await db
+    .select({ next: sql<number>`coalesce(max(${serviceProviderContacts.sortOrder}) + 1, 0)::int` })
+    .from(serviceProviderContacts)
+    .where(eq(serviceProviderContacts.serviceProviderId, serviceProviderId));
+  const [row] = await db
+    .insert(serviceProviderContacts)
+    .values({ serviceProviderId, sortOrder: counted!.next, role: 'Kontaktní osoba', phone: '601 123 456', ...overrides })
     .returning();
   return row!;
 }

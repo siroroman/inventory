@@ -17,15 +17,21 @@ function signedIn(current: () => Response, role = 'write') {
 }
 
 describe('service provider detail', () => {
-  it('shows the contact data with a phone, e-mail and web link, and the note', async () => {
+  it('shows the contact with call and e-mail buttons, the web link and the note', async () => {
     signedIn(() => jsonResponse(providerDetail({ id })));
     renderApp(`/service-providers/${id}`);
 
     expect(await screen.findByRole('heading', { name: 'Servis Novák s.r.o.', level: 1 })).toBeInTheDocument();
     expect(screen.getByText('SUP-001')).toBeInTheDocument();
-    expect(screen.getByText('Jan Novák')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '+420 601 123 456' })).toHaveAttribute('href', 'tel:+420601123456');
-    expect(screen.getByRole('link', { name: 'servis@novak-sro.cz' })).toHaveAttribute('href', 'mailto:servis@novak-sro.cz');
+    expect(screen.getByRole('heading', { name: 'Kontakty', level: 2 })).toBeInTheDocument();
+    expect(screen.getByText('Technik')).toBeInTheDocument();
+    expect(screen.getByText(/Jan Novák/)).toBeInTheDocument();
+    expect(screen.getByText('+420 601 123 456')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Zavolat: Technik Jan Novák' })).toHaveAttribute('href', 'tel:+420601123456');
+    expect(screen.getByRole('link', { name: 'Napsat e-mail: Technik Jan Novák' })).toHaveAttribute(
+      'href',
+      'mailto:servis@novak-sro.cz',
+    );
     const web = screen.getByRole('link', { name: 'https://www.novak-servis.cz' });
     expect(web).toHaveAttribute('href', 'https://www.novak-servis.cz');
     expect(web).toHaveAttribute('target', '_blank');
@@ -33,6 +39,35 @@ describe('service provider detail', () => {
     expect(screen.getByRole('heading', { name: 'Poznámka', level: 2 })).toBeInTheDocument();
     expect(screen.getByText('Rychlá reakce, servis do 24 hodin.')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Zpět' })).toHaveAttribute('href', '/?tab=suppliers');
+  });
+
+  it('lists every contact in its order, each with only the buttons it can have', async () => {
+    signedIn(() =>
+      jsonResponse(
+        providerDetail({
+          id,
+          contacts: [
+            { role: 'Dispečink', name: null, phone: '495 111 222', email: null },
+            { role: 'Technik', name: 'Jan Novák', phone: '601 000 000', email: 'jan@novak-sro.cz' },
+            { role: 'Fakturace', name: null, phone: null, email: 'faktury@novak-sro.cz' },
+          ],
+        }),
+      ),
+    );
+    renderApp(`/service-providers/${id}`);
+
+    await screen.findByRole('heading', { name: 'Servis Novák s.r.o.', level: 1 });
+    const list = screen.getByRole('heading', { name: 'Kontakty' }).parentElement!;
+    const rows = within(list).getAllByRole('listitem');
+    expect(rows.map((row) => row.querySelector('.font-semibold')?.textContent)).toEqual(['Dispečink', 'Technik', 'Fakturace']);
+    expect(within(rows[0]!).getByRole('link', { name: 'Zavolat: Dispečink' })).toHaveAttribute('href', 'tel:495111222');
+    expect(within(rows[0]!).queryByRole('link', { name: /e-mail/ })).not.toBeInTheDocument();
+    expect(within(rows[1]!).getByRole('link', { name: 'Napsat e-mail: Technik Jan Novák' })).toHaveAttribute(
+      'href',
+      'mailto:jan@novak-sro.cz',
+    );
+    expect(within(rows[2]!).queryByRole('link', { name: /Zavolat/ })).not.toBeInTheDocument();
+    expect(within(rows[2]!).getByText('faktury@novak-sro.cz')).toBeInTheDocument();
   });
 
   it('goes back to the screen it was opened from', async () => {
@@ -50,11 +85,12 @@ describe('service provider detail', () => {
 
   it('shows a dash for empty fields and leaves out the note', async () => {
     signedIn(() =>
-      jsonResponse(providerDetail({ id, contactPerson: null, phone: null, email: null, web: null, note: null })),
+      jsonResponse(providerDetail({ id, contacts: [], web: null, note: null })),
     );
     renderApp(`/service-providers/${id}`);
     await screen.findByRole('heading', { name: 'Servis Novák s.r.o.' });
-    expect(screen.getAllByText('—')).toHaveLength(4);
+    // The web address and the contacts.
+    expect(screen.getAllByText('—')).toHaveLength(2);
     expect(screen.queryByRole('heading', { name: 'Poznámka' })).not.toBeInTheDocument();
   });
 

@@ -1,12 +1,12 @@
+import type { ContactInput } from '@inventory/shared';
 import { type Actor, assertRole } from '../../auth/roles.ts';
 import type { DbExecutor } from '../../db/client.ts';
 import type { Page } from '../../db/pagination.ts';
 import type { Transact } from '../../db/transaction.ts';
 import { DomainError } from '../../errors.ts';
-import { changedFields, initialFields } from '../audit/changes.ts';
+import { changedFields, contactLabels, initialFields } from '../audit/changes.ts';
 import { type AuditRepository, createAuditRepository } from '../audit/repository.ts';
 import {
-  type ContactInput,
   createLocationRepository,
   createLocationTypeRepository,
   type LocationContact,
@@ -67,11 +67,6 @@ export type CreateLocationInput = {
 export type UpdateLocationInput = Partial<CreateLocationInput> & { version: number };
 
 const AUDITED = ['code', 'name', 'parentId', 'locationTypeId', 'address', 'note'] as const;
-
-/** How the audit log shows a contact: "Správce · Jan Novák · +420 601 123 456". */
-const contactLabel = (contact: ContactInput) =>
-  [contact.role, contact.name, contact.phone, contact.email].filter(Boolean).join(' · ');
-const contactLabels = (contacts: ContactInput[]) => contacts.map(contactLabel);
 
 type Placement = {
   /** Undefined when creating. */

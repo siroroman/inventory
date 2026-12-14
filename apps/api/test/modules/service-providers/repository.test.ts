@@ -18,9 +18,9 @@ describe('service provider repository', () => {
     const { user, add } = await setup();
     const p = await add('Servis Novák s.r.o.');
     expect(p).toMatchObject({ code: 'SUP-001', createdBy: user.id, updatedBy: user.id });
-    const updated = await repo().update(p.id, 1, { phone: '+420 601 234 567', updatedBy: user.id });
-    expect(updated).toMatchObject({ phone: '+420 601 234 567', version: 2 });
-    expect(await repo().update(p.id, 1, { phone: 'stale', updatedBy: user.id })).toBeUndefined();
+    const updated = await repo().update(p.id, 1, { web: 'https://novak.example.test', updatedBy: user.id });
+    expect(updated).toMatchObject({ web: 'https://novak.example.test', version: 2 });
+    expect(await repo().update(p.id, 1, { web: 'https://stale.example.test', updatedBy: user.id })).toBeUndefined();
     expect(await repo().findById(p.id)).toMatchObject({ version: 2 });
   });
 
@@ -44,10 +44,10 @@ describe('service provider repository', () => {
     expect(await repo().count({})).toBe(3);
   });
 
-  it('searches the code and the phone ignoring spaces, and lists the archived ones on request', async () => {
+  it('searches the code and the phone of a contact ignoring spaces, and lists the archived ones on request', async () => {
     const { user, add } = await setup();
     const alfa = await add('Alfa');
-    await repo().update(alfa.id, 1, { phone: '+420 601 123 456', updatedBy: user.id });
+    await repo().replaceContacts(alfa.id, [{ role: 'Dispečink', phone: '+420 601 123 456' }], user.id);
     const beta = await add('Beta');
     await repo().setArchived(beta.id, 1, true, user.id);
 
@@ -58,12 +58,37 @@ describe('service provider repository', () => {
     expect(await names({ q: '601 123' })).toEqual(['Alfa']);
     // A number pasted from a web page often has non-breaking spaces, which go the same way.
     const gama = await add('Gama');
-    await repo().update(gama.id, 1, { phone: '+420\u00a0777\u00a0234\u00a0111', updatedBy: user.id });
+    await repo().replaceContacts(gama.id, [{ role: 'Technik', phone: '+420\u00a0777\u00a0234\u00a0111' }], user.id);
     expect(await names({ q: '777234' })).toEqual(['Gama']);
     expect(await names({ q: 'sup-002' })).toEqual([]);
     expect(await names({ archived: true })).toEqual(['Beta']);
     expect(await names({ archived: true, q: 'sup-002' })).toEqual(['Beta']);
     expect(await repo().count({ archived: true })).toBe(1);
+  });
+
+  it('finds a provider by the name or the number of any of its contacts, once', async () => {
+    const { user, add } = await setup();
+    const alfa = await add('Alfa');
+    await add('Beta');
+    await repo().replaceContacts(
+      alfa.id,
+      [
+        { role: 'Dispečink', phone: '+420 601 111 111' },
+        { role: 'Technik', name: 'Jiří Žák', phone: '+420 602 222 222', email: 'zak@example.test' },
+        { role: 'Technik', name: 'Jiří Novák', phone: '+420 602 222 333' },
+      ],
+      user.id,
+    );
+
+    const names = async (q: string) => (await repo().list({ q }, { limit: 50 })).items.map((p) => p.name);
+    expect(await names('602 222')).toEqual(['Alfa']);
+    expect(await names('zak')).toEqual(['Alfa']);
+    // Two contacts match "jiri": the provider is listed once, and counted once.
+    expect(await names('jiri')).toEqual(['Alfa']);
+    expect(await repo().count({ q: 'jiri' })).toBe(1);
+    // The role and the email are not searched.
+    expect(await names('dispecink')).toEqual([]);
+    expect(await names('example.test')).toEqual([]);
   });
 
   it('finds a provider by the name of a brand it services, once, whatever else matches', async () => {
@@ -82,6 +107,48 @@ describe('service provider repository', () => {
     expect(await names('rational')).toEqual(['Druhý', 'Rational servis']);
     expect(await names('uno')).toEqual(['Druhý']);
     expect(await repo().count({ q: 'rational' })).toBe(2);
+  });
+
+  it('replaces the whole list of contacts and keeps their order', async () => {
+    const { user, add } = await setup();
+    const alfa = await add('Alfa');
+    const beta = await add('Beta');
+
+    const first = await repo().replaceContacts(
+      alfa.id,
+      [
+        { role: 'Technik', name: 'Jan Novák', phone: '601 111 222' },
+        { role: 'Dispečink', email: 'servis@example.test' },
+      ],
+      user.id,
+    );
+    expect(first.map((c) => [c.sortOrder, c.role, c.name, c.phone, c.email])).toEqual([
+      [0, 'Technik', 'Jan Novák', '601 111 222', null],
+      [1, 'Dispečink', null, null, 'servis@example.test'],
+    ]);
+    await repo().replaceContacts(beta.id, [{ role: 'Kancelář', phone: '222 333 444' }], user.id);
+
+    await repo().replaceContacts(alfa.id, [{ role: 'Dispečink', phone: '777 888 999' }], user.id);
+    const contacts = await repo().listContacts([alfa.id, beta.id]);
+    expect(contacts.get(alfa.id)?.map((c) => [c.sortOrder, c.role])).toEqual([[0, 'Dispečink']]);
+    // Another provider's list is left alone.
+    expect(contacts.get(beta.id)?.map((c) => c.role)).toEqual(['Kancelář']);
+
+    expect(await repo().replaceContacts(alfa.id, [], user.id)).toEqual([]);
+    expect((await repo().listContacts([alfa.id])).get(alfa.id)).toEqual([]);
+  });
+
+  it('lists the contacts of several providers at once, an empty list for one without', async () => {
+    const { user, add } = await setup();
+    const alfa = await add('Alfa');
+    const beta = await add('Beta');
+    await repo().replaceContacts(alfa.id, [{ role: 'B', phone: '1 2 3' }, { role: 'A', phone: '4 5 6' }], user.id);
+
+    const contacts = await repo().listContacts([alfa.id, beta.id]);
+    // In the order they were given, not alphabetically.
+    expect(contacts.get(alfa.id)?.map((c) => c.role)).toEqual(['B', 'A']);
+    expect(contacts.get(beta.id)).toEqual([]);
+    expect((await repo().listContacts([])).size).toBe(0);
   });
 
   it('lists the brands it services with its priority for each', async () => {

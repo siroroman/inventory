@@ -12,9 +12,10 @@ const problem = (status: number, code: string) =>
 const novak = rankedProvider(1, {
   id: 'c0000000-0000-4000-8000-000000000001',
   name: 'Servis Novák s.r.o.',
-  contactPerson: 'Jan Novák',
-  phone: '+420 601 123 456',
-  email: 'servis@novak-sro.cz',
+  contacts: [
+    { role: 'Technik', name: 'Jan Novák', phone: '+420 601 123 456', email: 'servis@novak-sro.cz' },
+    { role: 'Dispečink', name: null, phone: '495 111 222', email: null },
+  ],
   web: 'https://www.novak-servis.cz',
 });
 const gastro = rankedProvider(2, { id: 'c0000000-0000-4000-8000-000000000002', name: 'GastroTech Morava' });
@@ -44,7 +45,10 @@ describe('manufacturer detail', () => {
 
     const [first, second] = within(screen.getByRole('list')).getAllByRole('listitem');
     expect(first).toHaveTextContent('1');
-    expect(first).toHaveTextContent('Jan Novák · +420 601 123 456');
+    // The first contact is the main one; the others are only counted.
+    expect(first).toHaveTextContent('Technik · Jan Novák · +420 601 123 456');
+    expect(first).not.toHaveTextContent('495 111 222');
+    expect(first).toHaveTextContent('+1 další kontakt');
     expect(within(first!).getByRole('link', { name: 'Servis Novák s.r.o.' })).toHaveAttribute('href', `/service-providers/${novak.id}`);
     expect(within(first!).getByRole('link', { name: 'Zavolat: Servis Novák s.r.o.' })).toHaveAttribute('href', 'tel:+420601123456');
     expect(within(first!).getByRole('link', { name: 'Napsat e-mail: Servis Novák s.r.o.' })).toHaveAttribute('href', 'mailto:servis@novak-sro.cz');
@@ -54,6 +58,30 @@ describe('manufacturer detail', () => {
     // A supplier without contact data shows a dash and no action buttons.
     expect(second).toHaveTextContent('—');
     expect(within(second!).getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('shows the address of a first contact that has no number, with only the e-mail button', async () => {
+    const mail = rankedProvider(1, {
+      id: 'c0000000-0000-4000-8000-000000000009',
+      name: 'Mailový servis',
+      contacts: [
+        { role: 'Objednávky', name: null, phone: null, email: 'objednavky@mail.example.cz' },
+        { role: 'Technik', name: null, phone: '602 000 000', email: null },
+        { role: 'Fakturace', name: null, phone: null, email: 'faktury@mail.example.cz' },
+      ],
+    });
+    api({ [`GET /api/v1/manufacturers/${id}`]: () => jsonResponse(manufacturerDetail({ id, providers: [mail] })) });
+    renderApp(`/manufacturers/${id}`);
+
+    const card = (await screen.findAllByRole('listitem'))[0]!;
+    expect(card).toHaveTextContent('Objednávky · objednavky@mail.example.cz');
+    expect(card).toHaveTextContent('+2 další kontakty');
+    expect(within(card).getByRole('link', { name: 'Napsat e-mail: Mailový servis' })).toHaveAttribute(
+      'href',
+      'mailto:objednavky@mail.example.cz',
+    );
+    // The number of the second contact is not offered here.
+    expect(within(card).queryByRole('link', { name: 'Zavolat: Mailový servis' })).not.toBeInTheDocument();
   });
 
   it('marks an archived supplier that is still in the order', async () => {

@@ -267,6 +267,34 @@
       "when": 1797165583463,
       "tag": "0037_inventory_item_note",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797272368927,
+      "tag": "0038_service_provider_contacts",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797272373112,
+      "tag": "0039_service_provider_contacts_grants",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797272374162,
+      "tag": "0040_service_provider_contacts_move_data",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797272391591,
+      "tag": "0041_service_provider_drop_contact_columns",
+      "breakpoints": true
     }
   ]
 }

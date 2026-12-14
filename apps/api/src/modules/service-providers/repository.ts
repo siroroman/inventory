@@ -1,26 +1,30 @@
+import type { ContactInput } from '@inventory/shared';
 import { and, asc, count, eq, inArray, isNotNull, isNull, or, type SQL, sql } from 'drizzle-orm';
 import type { DbExecutor } from '../../db/client.ts';
 import { afterName, type Page, toPage } from '../../db/pagination.ts';
-import { manufacturers, manufacturerServiceProviders, serviceProviders } from '../../db/schema/index.ts';
+import {
+  manufacturers,
+  manufacturerServiceProviders,
+  serviceProviderContacts,
+  serviceProviders,
+} from '../../db/schema/index.ts';
 import { containsText } from '../../db/search.ts';
 import { setArchived, updateVersioned } from '../../db/versioned.ts';
 
 export type ServiceProvider = typeof serviceProviders.$inferSelect;
+export type ServiceProviderContact = typeof serviceProviderContacts.$inferSelect;
 export type ServicedBrand = { id: string; name: string; archivedAt: Date | null; priority: number };
 
-type ServiceProviderFields = Pick<
-  typeof serviceProviders.$inferInsert,
-  'name' | 'contactPerson' | 'phone' | 'email' | 'web' | 'note'
->;
+type ServiceProviderFields = Pick<typeof serviceProviders.$inferInsert, 'name' | 'web' | 'note'>;
 /** `code` is optional: the database assigns the next SUP-nnn unless an existing number is imported. */
 export type NewServiceProvider = ServiceProviderFields & { code?: string; createdBy: string };
 export type ServiceProviderPatch = Partial<ServiceProviderFields> & { updatedBy: string };
 /** `archived` lists the archived providers instead of the active ones. */
 export type ServiceProviderFilter = { q?: string; archived?: boolean };
 
-// Tens of providers: the search needs no trigram index. A number is found with or without the
-// spaces it is written with ("+420 601 123 456" and "+420601"); a brand name finds the providers
-// that service it, archived brands included.
+// Tens of providers: the search needs no trigram index. A number of any of the contacts is found
+// with or without the spaces it is written with ("+420 601 123 456" and "+420601"), and so is a
+// contact's name; a brand name finds the providers that service it, archived brands included.
 function listWhere(db: DbExecutor, filter: ServiceProviderFilter): SQL[] {
   const conditions: SQL[] = [filter.archived ? isNotNull(serviceProviders.archivedAt) : isNull(serviceProviders.archivedAt)];
   if (filter.q) {
@@ -29,7 +33,18 @@ function listWhere(db: DbExecutor, filter: ServiceProviderFilter): SQL[] {
       or(
         containsText(serviceProviders.name, filter.q),
         containsText(serviceProviders.code, filter.q),
-        containsText(sql`regexp_replace(${serviceProviders.phone}, '[\\s\\u00a0]', '', 'g')`, digits),
+        inArray(
+          serviceProviders.id,
+          db
+            .select({ id: serviceProviderContacts.serviceProviderId })
+            .from(serviceProviderContacts)
+            .where(
+              or(
+                containsText(sql`regexp_replace(${serviceProviderContacts.phone}, '[\\s\\u00a0]', '', 'g')`, digits),
+                containsText(serviceProviderContacts.name, filter.q),
+              ),
+            ),
+        ),
         inArray(
           serviceProviders.id,
           db
@@ -112,6 +127,41 @@ export function createServiceProviderRepository(db: DbExecutor) {
 
     /** The same for several providers at once, one entry per id (an empty list for a provider without brands). */
     listManufacturersOf,
+
+    /** The contacts of each given provider in their order, one entry per id (an empty list for a provider without any). */
+    async listContacts(providerIds: string[]): Promise<Map<string, ServiceProviderContact[]>> {
+      const byProvider = new Map<string, ServiceProviderContact[]>(providerIds.map((id) => [id, []]));
+      if (providerIds.length === 0) return byProvider;
+      const rows = await db
+        .select()
+        .from(serviceProviderContacts)
+        .where(inArray(serviceProviderContacts.serviceProviderId, providerIds))
+        .orderBy(asc(serviceProviderContacts.serviceProviderId), asc(serviceProviderContacts.sortOrder));
+      for (const row of rows) byProvider.get(row.serviceProviderId)?.push(row);
+      return byProvider;
+    },
+
+    /** Replaces all contacts of a provider, keeping the given order; run it in the service's transaction. */
+    async replaceContacts(providerId: string, contacts: ContactInput[], by: string): Promise<ServiceProviderContact[]> {
+      await db.delete(serviceProviderContacts).where(eq(serviceProviderContacts.serviceProviderId, providerId));
+      if (contacts.length === 0) return [];
+      const rows = await db
+        .insert(serviceProviderContacts)
+        .values(
+          contacts.map((contact, sortOrder) => ({
+            serviceProviderId: providerId,
+            sortOrder,
+            role: contact.role,
+            name: contact.name ?? null,
+            phone: contact.phone ?? null,
+            email: contact.email ?? null,
+            createdBy: by,
+          })),
+        )
+        .returning();
+      // RETURNING promises no order.
+      return rows.sort((a, b) => a.sortOrder - b.sortOrder);
+    },
   };
 }
 
