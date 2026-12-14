@@ -42,7 +42,7 @@ describe('home: suppliers tab', () => {
     api(() =>
       page([
         provider({ ...novak, manufacturers: [daikin, marzocco] }),
-        provider({ code: 'SUP-002', name: 'AquaTech servis', phone: null }),
+        provider({ code: 'SUP-002', name: 'AquaTech servis', contacts: [] }),
       ]),
     );
     renderApp('/?tab=suppliers');
@@ -53,6 +53,35 @@ describe('home: suppliers tab', () => {
     expect(within(rows[1]!).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Servis Novák s.r.o.', 'SUP-001', '+420 601 123 456', 'Daikin, La Marzocco']);
     expect(within(rows[2]!).getAllByRole('cell').map((c) => c.textContent)).toEqual(['AquaTech servis', 'SUP-002', '—', '—']);
     expect(screen.getByRole('link', { name: 'Servis Novák s.r.o.' })).toHaveAttribute('href', `/service-providers/${novak.id}`);
+  });
+
+  it('shows only the number of the first contact, a dash when that contact has none', async () => {
+    stubWideScreen(true);
+    api(() =>
+      page([
+        provider({
+          name: 'Alfa servis',
+          contacts: [
+            { role: 'Dispečink', name: null, phone: '495 111 222', email: null },
+            { role: 'Technik', name: 'Jan Novák', phone: '601 000 000', email: null },
+          ],
+        }),
+        provider({
+          code: 'SUP-002',
+          name: 'Beta servis',
+          contacts: [
+            { role: 'Obchod', name: null, phone: null, email: 'obchod@beta.example.cz' },
+            { role: 'Technik', name: null, phone: '602 000 000', email: null },
+          ],
+        }),
+      ]),
+    );
+    renderApp('/?tab=suppliers');
+
+    const rows = within(await screen.findByRole('table')).getAllByRole('row');
+    expect(within(rows[1]!).getAllByRole('cell')[2]).toHaveTextContent('495 111 222');
+    expect(within(rows[1]!).getAllByRole('cell')[2]).not.toHaveTextContent('601 000 000');
+    expect(within(rows[2]!).getAllByRole('cell')[2]).toHaveTextContent('—');
   });
 
   it('says there is nothing yet when the list is empty', async () => {
@@ -74,7 +103,7 @@ describe('home: suppliers tab', () => {
     await screen.findByText('Zatím žádný dodavatel');
 
     const box = screen.getByRole('searchbox', { name: 'Hledat dodavatele' });
-    expect(box).toHaveAttribute('placeholder', 'Hledat podle názvu, ID, telefonu, výrobce…');
+    expect(box).toHaveAttribute('placeholder', 'Hledat podle názvu, ID, telefonu, kontaktu, výrobce…');
     await userEvent.type(box, 'novak');
     await waitFor(() => expect(router.state.location.search).toEqual({ tab: 'suppliers', q: 'novak' }));
     await screen.findByText('Nic jsme nenašli');

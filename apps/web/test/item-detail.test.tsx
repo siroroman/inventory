@@ -233,7 +233,10 @@ describe('item detail', () => {
 });
 
 describe('item detail: the brand and its suppliers', () => {
-  const novak = rankedProvider(1, { name: 'Servis Novák s.r.o.', contactPerson: 'Jan Novák', phone: '+420 601 123 456' });
+  const novak = rankedProvider(1, {
+    name: 'Servis Novák s.r.o.',
+    contacts: [{ role: 'Technik', name: 'Jan Novák', phone: '+420 601 123 456', email: null }],
+  });
   const gastro = rankedProvider(2, { name: 'GastroTech Morava' });
 
   it('links the manufacturer to its screen', async () => {
@@ -254,7 +257,7 @@ describe('item detail: the brand and its suppliers', () => {
     const order = (await screen.findByRole('link', { name: 'Servis Novák s.r.o.' })).closest('ol')!;
     const cards = within(order).getAllByRole('listitem');
     expect(cards.map((card) => within(card).getAllByRole('link')[0]!.textContent)).toEqual(['Servis Novák s.r.o.', 'GastroTech Morava']);
-    expect(cards[0]).toHaveTextContent('Jan Novák · +420 601 123 456');
+    expect(cards[0]).toHaveTextContent('Technik · Jan Novák · +420 601 123 456');
     expect(screen.queryByRole('button', { name: /Posunout/ })).not.toBeInTheDocument();
   });
 

@@ -1,23 +1,21 @@
 import type { ManufacturerDetailDto, ManufacturerDto, RankedProviderDto } from '@inventory/shared';
-import { recordDto } from '../../http/dto.ts';
-import type { ManufacturerDetail } from './service.ts';
-import type { Manufacturer, RankedProvider } from './repository.ts';
+import { contactDto, recordDto } from '../../http/dto.ts';
+import type { Manufacturer } from './repository.ts';
+import type { ManufacturerDetail, RankedProviderWithContacts } from './service.ts';
 
 export function toManufacturerDto(row: Manufacturer): ManufacturerDto {
   return { ...recordDto(row), name: row.name, note: row.note };
 }
 
-export function toRankedProviderDto(row: RankedProvider): RankedProviderDto {
+export function toRankedProviderDto(row: RankedProviderWithContacts): RankedProviderDto {
   return {
     id: row.id,
     code: row.code,
     name: row.name,
-    contactPerson: row.contactPerson,
-    phone: row.phone,
-    email: row.email,
     web: row.web,
     archivedAt: row.archivedAt?.toISOString() ?? null,
     priority: row.priority,
+    contacts: row.contacts.map(contactDto),
   };
 }
 

@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { ArchiveControl } from '@/components/archive-control';
 import { ArchivedBadge } from '@/components/archived-badge';
 import { BackButton } from '@/components/back-button';
+import { ContactList } from '@/components/contact-list';
 import { DetailFields } from '@/components/detail-fields';
 import { ErrorState } from '@/components/error-state';
 import { Section } from '@/components/section';
@@ -14,7 +15,6 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCanWrite } from '@/features/auth/use-can-write';
 import { isMissingRecord } from '@/lib/api';
-import { telHref } from '@/lib/format';
 import { problemMessage } from '@/lib/problem';
 import { archiveProvider, providerQueryOptions, restoreProvider } from './api';
 
@@ -102,23 +102,6 @@ function ProviderBody({ provider }: { provider: ServiceProviderDetailDto }) {
         <DetailFields
           rows={[
             { label: t('provider.fields.code'), value: provider.code },
-            { label: t('provider.fields.contactPerson'), value: provider.contactPerson },
-            {
-              label: t('provider.fields.phone'),
-              value: provider.phone && (
-                <a href={telHref(provider.phone)} className={linkClass}>
-                  {provider.phone}
-                </a>
-              ),
-            },
-            {
-              label: t('provider.fields.email'),
-              value: provider.email && (
-                <a href={`mailto:${provider.email}`} className={`${linkClass} break-all`}>
-                  {provider.email}
-                </a>
-              ),
-            },
             {
               label: t('provider.fields.web'),
               value: provider.web && (
@@ -129,6 +112,14 @@ function ProviderBody({ provider }: { provider: ServiceProviderDetailDto }) {
             },
           ]}
         />
+        <div className="mt-4">
+          <h2 className="mb-1 text-sm font-semibold text-foreground">{t('provider.fields.contacts')}</h2>
+          {provider.contacts.length > 0 ? (
+            <ContactList contacts={provider.contacts} />
+          ) : (
+            <p className="text-[15px]">{t('common.empty')}</p>
+          )}
+        </div>
         {provider.note && (
           <div className="mt-4">
             <h2 className="mb-1 text-sm font-semibold text-foreground">{t('provider.fields.note')}</h2>

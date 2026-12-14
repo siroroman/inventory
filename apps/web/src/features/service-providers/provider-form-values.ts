@@ -1,10 +1,11 @@
 import {
   type CreateServiceProviderBody,
+  MAX_CONTACTS,
   type ServiceProviderDetailDto,
   serviceProviderWeb,
 } from '@inventory/shared';
 import { z } from 'zod';
-import { isFormEmail } from '@/lib/email';
+import { contactRowSchema, contactsOf, rowsOf } from '@/features/contacts/contact-rows';
 
 // Messages are i18n keys; the form turns them into Czech. The API validates again with the shared
 // schemas, so these only need to catch what the user can fix before sending.
@@ -19,18 +20,13 @@ const withScheme = (address: string) => (/^[a-z][a-z\d+.-]*:\/\//i.test(address)
 
 export const providerFormSchema = z.object({
   name: z.string().trim().min(1, 'providerForm.errors.required').max(120, 'providerForm.errors.tooLong'),
-  contactPerson: optionalText(120),
-  phone: optionalText(40),
-  // The shared rule would let "servis@novak" through; no real supplier's address lacks a dot after the @.
-  email: z
-    .string()
-    .trim()
-    .refine((v) => v === '' || isFormEmail(v), 'providerForm.errors.email'),
   web: z
     .string()
     .trim()
     .refine((v) => v === '' || serviceProviderWeb.safeParse(withScheme(v)).success, 'providerForm.errors.web'),
   note: optionalText(2000),
+  /** The people and numbers to reach the supplier, the first one being the main one. */
+  contacts: z.array(contactRowSchema).max(MAX_CONTACTS),
   /** The brands the provider services. */
   brands: z.array(picked).max(100),
 });
@@ -40,22 +36,18 @@ export type ProviderFormValues = z.input<typeof providerFormSchema>;
 
 export const emptyProviderForm: ProviderFormValues = {
   name: '',
-  contactPerson: '',
-  phone: '',
-  email: '',
   web: '',
   note: '',
+  contacts: [],
   brands: [],
 };
 
 export function providerToFormValues(provider: ServiceProviderDetailDto): ProviderFormValues {
   return {
     name: provider.name,
-    contactPerson: provider.contactPerson ?? '',
-    phone: provider.phone ?? '',
-    email: provider.email ?? '',
     web: provider.web ?? '',
     note: provider.note ?? '',
+    contacts: rowsOf(provider.contacts),
     brands: provider.manufacturers.map(({ id, name }) => ({ id, label: name })),
   };
 }
@@ -66,18 +58,17 @@ const orNull = (text: string) => text.trim() || null;
 export function formValuesToBody(values: ProviderFormValues): CreateServiceProviderBody & { name: string } {
   return {
     name: values.name.trim(),
-    contactPerson: orNull(values.contactPerson),
-    phone: orNull(values.phone),
-    email: orNull(values.email),
     web: values.web.trim() === '' ? null : withScheme(values.web.trim()),
     note: orNull(values.note),
+    contacts: contactsOf(values.contacts),
     manufacturerIds: values.brands.map((brand) => brand.id),
   };
 }
 
 /**
  * Only what differs from the loaded supplier, so an edit never rewrites what it did not touch. The
- * brands count as one field and only as changed when the set differs, whatever the order they were
+ * contacts are one field (the whole list is sent when any row, or the order, differs); the brands
+ * count as one field too and only as changed when the set differs, whatever the order they were
  * added in.
  */
 export function changedFields(before: ProviderFormValues, after: ProviderFormValues) {

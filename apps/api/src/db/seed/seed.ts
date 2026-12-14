@@ -107,8 +107,10 @@ export async function seed(db: Db, options: SeedOptions): Promise<SeedSummary> {
 
     const providerRepo = createServiceProviderRepository(tx);
     const providerIds = new Map<string, string>();
-    for (const p of seedProviders) {
-      providerIds.set(p.name, (await providerRepo.insert({ ...p, createdBy: by })).id);
+    for (const { contacts, ...fields } of seedProviders) {
+      const provider = await providerRepo.insert({ ...fields, createdBy: by });
+      await providerRepo.replaceContacts(provider.id, [...contacts], by);
+      providerIds.set(provider.name, provider.id);
     }
 
     const manufacturerRepo = createManufacturerRepository(tx);

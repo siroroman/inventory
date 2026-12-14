@@ -59,8 +59,16 @@ describe('service provider service', () => {
   describe('create and update', () => {
     it('creates a provider with a code and audits every set field', async () => {
       const { store, service } = setup();
-      const row = await service.create(writer, { name: 'Servis Novák', phone: '+420 777 123 456' });
-      expect(row).toMatchObject({ code: 'SUP-001', createdBy: writer.id, email: null });
+      const row = await service.create(writer, {
+        name: 'Servis Novák',
+        web: 'https://novak.example.test',
+        contacts: [{ role: 'Dispečink', phone: '+420 777 123 456' }, { role: 'Technik', name: 'Jan Novák', email: 'jan@example.test' }],
+      });
+      expect(row).toMatchObject({ code: 'SUP-001', createdBy: writer.id, note: null });
+      expect(row.contacts.map((c) => [c.sortOrder, c.role, c.name, c.phone, c.email])).toEqual([
+        [0, 'Dispečink', null, '+420 777 123 456', null],
+        [1, 'Technik', 'Jan Novák', null, 'jan@example.test'],
+      ]);
       expect(store.state.audit).toEqual([
         expect.objectContaining({
           userId: writer.id,
@@ -70,7 +78,8 @@ describe('service provider service', () => {
           changes: {
             code: { from: null, to: 'SUP-001' },
             name: { from: null, to: 'Servis Novák' },
-            phone: { from: null, to: '+420 777 123 456' },
+            web: { from: null, to: 'https://novak.example.test' },
+            contacts: { from: [], to: ['Dispečink · +420 777 123 456', 'Technik · Jan Novák · jan@example.test'] },
           },
         }),
       ]);
@@ -90,13 +99,13 @@ describe('service provider service', () => {
         manufacturers: { from: [], to: [rational.id] },
       });
 
-      const updated = await service.update(writer, row.id, { version: 1, phone: '123', manufacturerIds: [unox.id] });
-      expect(updated).toMatchObject({ phone: '123', version: 2 });
+      const updated = await service.update(writer, row.id, { version: 1, web: 'https://novak.example.test', manufacturerIds: [unox.id] });
+      expect(updated).toMatchObject({ web: 'https://novak.example.test', version: 2 });
       expect(updated.manufacturers.map((b) => b.name)).toEqual(['Unox']);
       expect((await manufacturers.get(reader, rational.id)).providers.map((p) => p.id)).toEqual([other.id]);
       expect(store.state.audit.at(-1)).toMatchObject({
         entityType: 'service_provider',
-        changes: { phone: { from: null, to: '123' }, manufacturers: { from: [rational.id], to: [unox.id] } },
+        changes: { web: { from: null, to: 'https://novak.example.test' }, manufacturers: { from: [rational.id], to: [unox.id] } },
       });
     });
 
@@ -123,12 +132,118 @@ describe('service provider service', () => {
 
     it('changes only the sent fields, can clear a field, and audits the difference', async () => {
       const { store, service } = setup();
-      const row = await service.create(writer, { name: 'Servis Novák', phone: '123', email: 'a@b.cz' });
-      const updated = await service.update(writer, row.id, { version: 1, phone: null, contactPerson: 'Jan Novák' });
-      expect(updated).toMatchObject({ name: 'Servis Novák', phone: null, email: 'a@b.cz', contactPerson: 'Jan Novák', version: 2 });
+      const row = await service.create(writer, { name: 'Servis Novák', web: 'https://novak.example.test', note: 'Jen Morava' });
+      const updated = await service.update(writer, row.id, { version: 1, web: null, note: 'Celá ČR' });
+      expect(updated).toMatchObject({ name: 'Servis Novák', web: null, note: 'Celá ČR', version: 2 });
       expect(store.state.audit.at(-1)).toMatchObject({
         action: 'update',
-        changes: { phone: { from: '123', to: null }, contactPerson: { from: null, to: 'Jan Novák' } },
+        changes: { web: { from: 'https://novak.example.test', to: null }, note: { from: 'Jen Morava', to: 'Celá ČR' } },
+      });
+    });
+
+    describe('contacts', () => {
+      const dispatch = { role: 'Dispečink', phone: '+420 777 123 456' };
+      const technician = { role: 'Technik', name: 'Jan Novák', email: 'jan@example.test' };
+
+      it('replaces the whole list in the order sent and audits it as labels', async () => {
+        const { store, service } = setup();
+        const row = await service.create(writer, { name: 'Servis Novák', contacts: [dispatch, technician] });
+
+        const updated = await service.update(writer, row.id, { version: 1, contacts: [technician] });
+        expect(updated).toMatchObject({ version: 2 });
+        expect(updated.contacts.map((c) => c.role)).toEqual(['Technik']);
+        expect((await service.get(reader, row.id)).contacts.map((c) => [c.sortOrder, c.role])).toEqual([[0, 'Technik']]);
+        expect(store.state.audit.at(-1)).toMatchObject({
+          action: 'update',
+          changes: {
+            contacts: {
+              from: ['Dispečink · +420 777 123 456', 'Technik · Jan Novák · jan@example.test'],
+              to: ['Technik · Jan Novák · jan@example.test'],
+            },
+          },
+        });
+      });
+
+      it('clears the list with an empty one, and counts a new order as a change', async () => {
+        const { service } = setup();
+        const row = await service.create(writer, { name: 'Servis Novák', contacts: [dispatch, technician] });
+
+        const reordered = await service.update(writer, row.id, { version: 1, contacts: [technician, dispatch] });
+        expect(reordered).toMatchObject({ version: 2 });
+        expect(reordered.contacts.map((c) => c.role)).toEqual(['Technik', 'Dispečink']);
+
+        const cleared = await service.update(writer, row.id, { version: 2, contacts: [] });
+        expect(cleared).toMatchObject({ version: 3, contacts: [] });
+      });
+
+      it('does not write when only the contacts are sent and they are the same', async () => {
+        const { store, service } = setup();
+        const row = await service.create(writer, { name: 'Servis Novák', contacts: [dispatch, technician] });
+        const auditBefore = store.state.audit.length;
+
+        // A missing name, phone or email is the same as null.
+        const same = [{ ...dispatch, name: null, email: null }, { ...technician, phone: null }];
+        await expect(service.update(writer, row.id, { version: 1, contacts: same })).resolves.toMatchObject({ version: 1 });
+        expect(store.state.audit).toHaveLength(auditBefore);
+      });
+
+      it('moves the version once when fields, contacts and brands change together', async () => {
+        const { store, service } = setup();
+        const rational = await store.addManufacturer('Rational');
+        const row = await service.create(writer, { name: 'Servis Novák' });
+
+        const updated = await service.update(writer, row.id, {
+          version: 1,
+          name: 'Nový název',
+          contacts: [dispatch],
+          manufacturerIds: [rational.id],
+        });
+        expect(updated).toMatchObject({ name: 'Nový název', version: 2 });
+        expect(store.state.audit.filter((e) => e.entityType === 'service_provider')).toHaveLength(2);
+        expect(store.state.audit.at(-1)).toMatchObject({
+          changes: {
+            name: { from: 'Servis Novák', to: 'Nový název' },
+            contacts: { from: [], to: ['Dispečink · +420 777 123 456'] },
+            manufacturers: { from: [], to: [rational.id] },
+          },
+        });
+      });
+
+      it('rolls the contacts back when a brand is refused', async () => {
+        const { store, service } = setup();
+        const row = await service.create(writer, { name: 'Servis Novák', contacts: [dispatch] });
+
+        await expectCode(
+          service.update(writer, row.id, { version: 1, contacts: [technician], manufacturerIds: [randomUUID()] }),
+          'manufacturer_not_found',
+        );
+        expect(store.state.contacts.map((c) => c.role)).toEqual(['Dispečink']);
+      });
+
+      it('lists the contacts of every provider on a page, and refuses readers and archived providers', async () => {
+        const { store, service } = setup();
+        const first = await service.create(writer, { name: 'Alfa', contacts: [dispatch] });
+        await service.create(writer, { name: 'Beta' });
+
+        const page = await service.list(reader, {}, { limit: 50 });
+        expect(page.items.map((p) => [p.name, p.contacts.map((c) => c.role)])).toEqual([['Alfa', ['Dispečink']], ['Beta', []]]);
+        await expectCode(service.update(reader, first.id, { version: 1, contacts: [] }), 'forbidden');
+
+        await service.archive(writer, first.id, 1);
+        await expectCode(service.update(writer, first.id, { version: 2, contacts: [] }), 'archived');
+        expect(store.state.contacts).toHaveLength(1);
+      });
+
+      it('finds a provider by the phone or the name of a contact', async () => {
+        const { service } = setup();
+        await service.create(writer, { name: 'Alfa', contacts: [dispatch, { ...technician, phone: '602 333 444' }] });
+        await service.create(writer, { name: 'Beta' });
+
+        const names = async (q: string) => (await service.list(reader, { q }, { limit: 50 })).items.map((p) => p.name);
+        expect(await names('777123')).toEqual(['Alfa']);
+        expect(await names('novak')).toEqual(['Alfa']);
+        expect(await names('602 333')).toEqual(['Alfa']);
+        expect(await names('nikdo')).toEqual([]);
       });
     });
 
@@ -320,7 +435,7 @@ describe('service provider service', () => {
 
     it('conflicts with an edit made after the form was loaded', async () => {
       const { service, novak, rational } = await withBrands();
-      await service.update(writer, novak.id, { version: 1, phone: '123' });
+      await service.update(writer, novak.id, { version: 1, web: 'https://novak.example.test' });
       await expectCode(service.setManufacturers(writer, novak.id, 1, [rational.id]), 'conflict');
     });
 

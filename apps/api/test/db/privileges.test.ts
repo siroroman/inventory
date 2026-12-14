@@ -22,6 +22,7 @@ const EXPECTED_GRANTS: Record<string, string[]> = {
   manufacturer_service_providers: READ_WRITE_DELETE,
   manufacturers: READ_WRITE,
   rate_limit: READ_WRITE_DELETE,
+  service_provider_contacts: READ_WRITE_DELETE,
   service_providers: READ_WRITE,
   service_record_documents: READ_WRITE_DELETE,
   service_records: READ_WRITE,

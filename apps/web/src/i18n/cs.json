@@ -127,7 +127,7 @@
     "suppliers": {
       "tab": "Dodavatelé",
       "searchLabel": "Hledat dodavatele",
-      "searchPlaceholder": "Hledat podle názvu, ID, telefonu, výrobce…",
+      "searchPlaceholder": "Hledat podle názvu, ID, telefonu, kontaktu, výrobce…",
       "emptyTitle": "Zatím žádný dodavatel",
       "emptyHint": "Servisní dodavatelé se tu zobrazí, jakmile je někdo přidá.",
       "archivedEmptyTitle": "Žádní archivovaní dodavatelé",
@@ -495,9 +495,7 @@
     "edit": "Upravit",
     "fields": {
       "code": "ID",
-      "contactPerson": "Kontaktní osoba",
-      "phone": "Telefon",
-      "email": "E-mail",
+      "contacts": "Kontakty",
       "web": "Web",
       "note": "Poznámka"
     },
@@ -516,15 +514,11 @@
     "editTitle": "Upravit dodavatele",
     "fields": {
       "name": "Název",
-      "contactPerson": "Kontaktní osoba",
-      "phone": "Telefon",
-      "email": "E-mail",
       "web": "Web",
       "brands": "Servisovaní výrobci",
       "note": "Poznámka"
     },
     "namePlaceholder": "Např. Servis Novák s.r.o.",
-    "phonePlaceholder": "+420",
     "webPlaceholder": "https://",
     "notePlaceholder": "Volitelná poznámka",
     "brandPlaceholder": "Přidat výrobce…",
@@ -535,7 +529,6 @@
     "errors": {
       "required": "Vyplňte toto pole.",
       "tooLong": "Text je příliš dlouhý.",
-      "email": "Zadejte platný e-mail.",
       "web": "Zadejte platnou webovou adresu."
     },
     "reload": "Načíst aktuální údaje",
@@ -563,7 +556,11 @@
     "moved": "{{name}}: pořadí {{position}} z {{total}}",
     "call": "Zavolat: {{name}}",
     "email": "Napsat e-mail: {{name}}",
-    "web": "Otevřít web: {{name}}"
+    "web": "Otevřít web: {{name}}",
+    "moreContacts_one": "+{{count}} další kontakt",
+    "moreContacts_few": "+{{count}} další kontakty",
+    "moreContacts_many": "+{{count}} dalšího kontaktu",
+    "moreContacts_other": "+{{count}} dalších kontaktů"
   },
   "inventory": {
     "notFoundTitle": "Inventura nenalezena",

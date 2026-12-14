@@ -22,6 +22,9 @@ function api(routes: Parameters<typeof stubApi>[0] = {}, role = 'write') {
   });
 }
 
+const contactRows = () => screen.queryAllByRole('group', { name: /^Kontakt \d+$/ });
+const inRow = (index: number) => within(contactRows()[index]!);
+
 const bodyOf = (calls: Request[], method: string, path: string) =>
   calls
     .filter((c) => c.method === method && new URL(c.url).pathname === path)
@@ -30,7 +33,7 @@ const bodyOf = (calls: Request[], method: string, path: string) =>
     .json();
 
 describe('new supplier', () => {
-  it('creates a supplier with its contact data and brands in one request, then opens its detail', async () => {
+  it('creates a supplier with its contacts and brands in one request, then opens its detail', async () => {
     const created = providerDetail({ id: crypto.randomUUID(), name: 'Servis Novák s.r.o.' });
     const calls = api({
       'POST /api/v1/service-providers': () => jsonResponse(created, { status: 201 }),
@@ -41,10 +44,15 @@ describe('new supplier', () => {
 
     expect(await screen.findByRole('heading', { name: 'Nový dodavatel', level: 1 })).toBeInTheDocument();
     await user.type(screen.getByLabelText('Název'), '  Servis Novák s.r.o. ');
-    await user.type(screen.getByLabelText('Kontaktní osoba'), 'Jan Novák');
-    await user.type(screen.getByLabelText('Telefon'), '+420 601 123 456');
-    await user.type(screen.getByLabelText('E-mail'), 'servis@novak-sro.cz');
     await user.type(screen.getByLabelText('Web'), 'www.novak-servis.cz');
+    await user.click(screen.getByRole('button', { name: 'Přidat kontakt' }));
+    await user.type(inRow(0).getByLabelText('Role'), 'Technik');
+    await user.type(inRow(0).getByLabelText('Jméno'), ' Jan Novák ');
+    await user.type(inRow(0).getByLabelText('Telefon'), '+420 601 123 456');
+    await user.type(inRow(0).getByLabelText('E-mail'), 'servis@novak-sro.cz');
+    await user.click(screen.getByRole('button', { name: 'Přidat kontakt' }));
+    await user.type(inRow(1).getByLabelText('Role'), 'Dispečink');
+    await user.type(inRow(1).getByLabelText('Telefon'), '495 111 222');
     await user.click(screen.getByPlaceholderText('Přidat výrobce…'));
     await user.click(await screen.findByRole('button', { name: 'La Marzocco' }));
     await user.click(screen.getByPlaceholderText('Přidat výrobce…'));
@@ -55,11 +63,12 @@ describe('new supplier', () => {
     expect(await screen.findByRole('heading', { name: 'Servis Novák s.r.o.', level: 1 })).toBeInTheDocument();
     expect(await bodyOf(calls, 'POST', '/api/v1/service-providers')).toEqual({
       name: 'Servis Novák s.r.o.',
-      contactPerson: 'Jan Novák',
-      phone: '+420 601 123 456',
-      email: 'servis@novak-sro.cz',
       web: 'https://www.novak-servis.cz',
       note: 'Do 24 hodin',
+      contacts: [
+        { role: 'Technik', name: 'Jan Novák', phone: '+420 601 123 456', email: 'servis@novak-sro.cz' },
+        { role: 'Dispečink', name: null, phone: '495 111 222', email: null },
+      ],
       manufacturerIds: [marzoccoId, daikinId],
     });
     expect(await screen.findByText('Uloženo')).toBeInTheDocument();
@@ -79,11 +88,9 @@ describe('new supplier', () => {
     await screen.findByRole('heading', { name: 'Jen název', level: 1 });
     expect(await bodyOf(calls, 'POST', '/api/v1/service-providers')).toEqual({
       name: 'Jen název',
-      contactPerson: null,
-      phone: null,
-      email: null,
       web: null,
       note: null,
+      contacts: [],
       manufacturerIds: [],
     });
   });
@@ -96,14 +103,78 @@ describe('new supplier', () => {
     await user.click(await screen.findByRole('button', { name: 'Uložit' }));
     expect(await screen.findByText('Vyplňte toto pole.')).toBeInTheDocument();
     await user.type(screen.getByLabelText('Název'), 'Servis');
-    await user.type(screen.getByLabelText('E-mail'), 'servis@novak');
     await user.type(screen.getByLabelText('Web'), 'javascript:alert(1)');
     await user.click(screen.getByRole('button', { name: 'Uložit' }));
 
-    expect(await screen.findByText('Zadejte platný e-mail.')).toBeInTheDocument();
-    expect(screen.getByText('Zadejte platnou webovou adresu.')).toBeInTheDocument();
-    expect(screen.getByLabelText('E-mail')).toHaveAttribute('aria-invalid', 'true');
+    expect(await screen.findByText('Zadejte platnou webovou adresu.')).toBeInTheDocument();
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
+  });
+
+  it('reports a contact without a role, a number or an address, or with a wrong one, and sends nothing', async () => {
+    const calls = api();
+    const user = userEvent.setup();
+    renderApp('/service-providers/new');
+
+    await user.type(await screen.findByLabelText('Název'), 'Servis');
+    await user.click(screen.getByRole('button', { name: 'Přidat kontakt' }));
+    await user.type(inRow(0).getByLabelText('Role'), 'Technik');
+    await user.click(screen.getByRole('button', { name: 'Přidat kontakt' }));
+    await user.type(inRow(1).getByLabelText('Telefon'), 'ráno');
+    await user.type(inRow(1).getByLabelText('E-mail'), 'servis@novak');
+    await user.click(screen.getByRole('button', { name: 'Uložit' }));
+
+    expect(await inRow(0).findByText('Zadejte telefon nebo e-mail.')).toBeInTheDocument();
+    expect(inRow(0).getByLabelText('Telefon')).toHaveAttribute('aria-invalid', 'true');
+    expect(inRow(1).getByText('Zadejte roli, např. Správce.')).toBeInTheDocument();
+    expect(inRow(1).getByText('Zadejte platné telefonní číslo, např. +420 601 123 456.')).toBeInTheDocument();
+    expect(inRow(1).getByText('Zadejte platný e-mail.')).toBeInTheDocument();
+    expect(inRow(1).getByLabelText('E-mail')).toHaveAttribute('aria-invalid', 'true');
+    expect(calls.some((call) => call.method === 'POST')).toBe(false);
+  });
+
+  it('starts with no contact, leaves an empty row out, and removes a row on request', async () => {
+    const created = providerDetail({ id: crypto.randomUUID(), name: 'Servis' });
+    const calls = api({
+      'POST /api/v1/service-providers': () => jsonResponse(created, { status: 201 }),
+      [`GET /api/v1/service-providers/${created.id}`]: () => jsonResponse(created),
+    });
+    const user = userEvent.setup();
+    renderApp('/service-providers/new');
+
+    await user.type(await screen.findByLabelText('Název'), 'Servis');
+    expect(contactRows()).toHaveLength(0);
+    await user.click(screen.getByRole('button', { name: 'Přidat kontakt' }));
+    await user.click(screen.getByRole('button', { name: 'Přidat kontakt' }));
+    await user.type(inRow(1).getByLabelText('Role'), 'Dispečink');
+    await user.type(inRow(1).getByLabelText('Telefon'), '495 111 222');
+    // Row 1 is the empty one; removing it leaves the filled row first.
+    await user.click(screen.getByRole('button', { name: 'Odebrat kontakt 1' }));
+    expect(contactRows()).toHaveLength(1);
+    await user.click(screen.getByRole('button', { name: 'Přidat kontakt' }));
+    await user.click(screen.getByRole('button', { name: 'Uložit' }));
+
+    await screen.findByRole('heading', { name: 'Servis', level: 1 });
+    expect(await bodyOf(calls, 'POST', '/api/v1/service-providers')).toMatchObject({
+      contacts: [{ role: 'Dispečink', name: null, phone: '495 111 222', email: null }],
+    });
+  });
+
+  it('suggests roles for a supplier and takes any other text', async () => {
+    api();
+    const user = userEvent.setup();
+    renderApp('/service-providers/new');
+
+    await user.click(await screen.findByRole('button', { name: 'Přidat kontakt' }));
+    const role = inRow(0).getByLabelText('Role');
+    const list = document.getElementById(role.getAttribute('list')!)!;
+    expect([...list.querySelectorAll('option')].map((option) => option.value)).toEqual([
+      'Dispečink',
+      'Technik',
+      'Obchod',
+      'Fakturace',
+    ]);
+    await user.type(role, 'Záruční servis');
+    expect(role).toHaveValue('Záruční servis');
   });
 
   it('takes a web address with a port but no scheme as https', async () => {
@@ -232,7 +303,7 @@ describe('edit supplier', () => {
   it('fills in the supplier and sends only what changed with the version', async () => {
     const calls = api({
       [`GET /api/v1/service-providers/${id}`]: () => jsonResponse(current()),
-      [`PATCH /api/v1/service-providers/${id}`]: () => jsonResponse(current({ version: 4, phone: '+420 777 000 111' })),
+      [`PATCH /api/v1/service-providers/${id}`]: () => jsonResponse(current({ version: 4 })),
     });
     const user = userEvent.setup();
     renderApp(`/service-providers/${id}/edit`);
@@ -240,15 +311,78 @@ describe('edit supplier', () => {
     expect(await screen.findByRole('heading', { name: 'Upravit dodavatele', level: 1 })).toBeInTheDocument();
     expect(screen.getByLabelText('Název')).toHaveValue('Servis Novák s.r.o.');
     expect(screen.getByLabelText('Web')).toHaveValue('https://www.novak-servis.cz');
+    expect(contactRows()).toHaveLength(1);
+    expect(inRow(0).getByLabelText('Role')).toHaveValue('Technik');
+    expect(inRow(0).getByLabelText('Jméno')).toHaveValue('Jan Novák');
+    expect(inRow(0).getByLabelText('Telefon')).toHaveValue('+420 601 123 456');
+    expect(inRow(0).getByLabelText('E-mail')).toHaveValue('servis@novak-sro.cz');
     expect(within(screen.getByRole('list', { name: 'Servisovaní výrobci' })).getAllByRole('listitem')).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Uložit' })).toBeDisabled();
 
-    await user.clear(screen.getByLabelText('Telefon'));
-    await user.type(screen.getByLabelText('Telefon'), '+420 777 000 111');
+    await user.clear(inRow(0).getByLabelText('Telefon'));
+    await user.type(inRow(0).getByLabelText('Telefon'), '+420 777 000 111');
     await user.click(screen.getByRole('button', { name: 'Uložit' }));
 
     expect(await screen.findByRole('heading', { name: 'Servis Novák s.r.o.', level: 1 })).toBeInTheDocument();
-    expect(await bodyOf(calls, 'PATCH', `/api/v1/service-providers/${id}`)).toEqual({ phone: '+420 777 000 111', version: 3 });
+    // The whole list goes, since a save replaces it; nothing else was touched.
+    expect(await bodyOf(calls, 'PATCH', `/api/v1/service-providers/${id}`)).toEqual({
+      contacts: [{ role: 'Technik', name: 'Jan Novák', phone: '+420 777 000 111', email: 'servis@novak-sro.cz' }],
+      version: 3,
+    });
+  });
+
+  it('adds a contact to the others and sends the whole list', async () => {
+    const calls = api({
+      [`GET /api/v1/service-providers/${id}`]: () => jsonResponse(current()),
+      [`PATCH /api/v1/service-providers/${id}`]: () => jsonResponse(current({ version: 4 })),
+    });
+    const user = userEvent.setup();
+    renderApp(`/service-providers/${id}/edit`);
+
+    await user.click(await screen.findByRole('button', { name: 'Přidat kontakt' }));
+    await user.type(inRow(1).getByLabelText('Role'), 'Fakturace');
+    await user.type(inRow(1).getByLabelText('E-mail'), 'faktury@novak-sro.cz');
+    await user.click(screen.getByRole('button', { name: 'Uložit' }));
+
+    await screen.findByRole('heading', { level: 1, name: 'Servis Novák s.r.o.' });
+    expect(await bodyOf(calls, 'PATCH', `/api/v1/service-providers/${id}`)).toEqual({
+      contacts: [
+        { role: 'Technik', name: 'Jan Novák', phone: '+420 601 123 456', email: 'servis@novak-sro.cz' },
+        { role: 'Fakturace', name: null, phone: null, email: 'faktury@novak-sro.cz' },
+      ],
+      version: 3,
+    });
+  });
+
+  it('clears all contacts with an empty list', async () => {
+    const calls = api({
+      [`GET /api/v1/service-providers/${id}`]: () => jsonResponse(current()),
+      [`PATCH /api/v1/service-providers/${id}`]: () => jsonResponse(current({ version: 4, contacts: [] })),
+    });
+    const user = userEvent.setup();
+    renderApp(`/service-providers/${id}/edit`);
+
+    await user.click(await screen.findByRole('button', { name: 'Odebrat kontakt 1' }));
+    await user.click(screen.getByRole('button', { name: 'Uložit' }));
+
+    await screen.findByRole('heading', { level: 1, name: 'Servis Novák s.r.o.' });
+    expect(await bodyOf(calls, 'PATCH', `/api/v1/service-providers/${id}`)).toEqual({ contacts: [], version: 3 });
+  });
+
+  it('sends nothing when a contact is changed and changed back', async () => {
+    const calls = api({ [`GET /api/v1/service-providers/${id}`]: () => jsonResponse(current()) });
+    const user = userEvent.setup();
+    renderApp(`/service-providers/${id}/edit`);
+
+    await screen.findByRole('heading', { name: 'Upravit dodavatele', level: 1 });
+    await user.type(inRow(0).getByLabelText('Telefon'), '1');
+    await user.type(inRow(0).getByLabelText('Telefon'), '{Backspace}');
+    // A space in the note keeps the form "changed", so the save is tried; trimming undoes it.
+    await user.type(screen.getByLabelText('Poznámka'), ' ');
+    await user.click(screen.getByRole('button', { name: 'Uložit' }));
+
+    await screen.findByRole('heading', { level: 1, name: 'Servis Novák s.r.o.' });
+    expect(calls.some((call) => call.method === 'PATCH')).toBe(false);
   });
 
   it('sends the brands only when the set changed, and clears an emptied field with null', async () => {
@@ -260,12 +394,13 @@ describe('edit supplier', () => {
     renderApp(`/service-providers/${id}/edit`);
 
     await user.click(await screen.findByRole('button', { name: 'Odebrat výrobce La Marzocco' }));
-    await user.clear(screen.getByLabelText('Kontaktní osoba'));
+    await user.clear(screen.getByLabelText('Web'));
     await user.click(screen.getByRole('button', { name: 'Uložit' }));
 
     await screen.findByRole('heading', { level: 1, name: 'Servis Novák s.r.o.' });
+    // The contacts did not change, so they are not sent.
     expect(await bodyOf(calls, 'PATCH', `/api/v1/service-providers/${id}`)).toEqual({
-      contactPerson: null,
+      web: null,
       manufacturerIds: [daikinId],
       version: 3,
     });
@@ -296,7 +431,7 @@ describe('edit supplier', () => {
     const user = userEvent.setup();
     renderApp(`/service-providers/${id}/edit`);
 
-    await user.type(await screen.findByLabelText('Telefon'), '1');
+    await user.type(await screen.findByLabelText('Název'), '1');
     await user.click(screen.getByRole('button', { name: 'Uložit' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Záznam mezitím někdo upravil.');
 

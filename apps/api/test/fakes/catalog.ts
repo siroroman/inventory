@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 import type { AuditEntry } from '../../src/modules/audit/repository.ts';
 import type { Manufacturer, ManufacturerRepository } from '../../src/modules/manufacturers/repository.ts';
 import type { ManufacturerRepos } from '../../src/modules/manufacturers/service.ts';
-import type { ServiceProvider, ServiceProviderRepository } from '../../src/modules/service-providers/repository.ts';
+import type {
+  ServiceProvider,
+  ServiceProviderContact,
+  ServiceProviderRepository,
+} from '../../src/modules/service-providers/repository.ts';
 import { createFakeAuditRepository } from './audit.ts';
 import { bumpVersion as bump, fakeContains, fakePageByName, fakeTransact } from './common.ts';
 
@@ -13,6 +17,7 @@ export function createFakeCatalogStore() {
   const state = {
     manufacturers: [] as Manufacturer[],
     providers: [] as ServiceProvider[],
+    contacts: [] as ServiceProviderContact[],
     links: [] as Link[],
     audit: [] as AuditEntry[],
   };
@@ -93,7 +98,11 @@ export function createFakeCatalogStore() {
         !filter.q ||
         fakeContains(p.name, filter.q) ||
         fakeContains(p.code, filter.q) ||
-        fakeContains(p.phone?.replace(/\s+/g, ''), digits!) ||
+        state.contacts.some(
+          (c) =>
+            c.serviceProviderId === p.id &&
+            (fakeContains(c.phone?.replace(/\s+/g, ''), digits!) || fakeContains(c.name, filter.q!)),
+        ) ||
         state.links.some((l) => l.providerId === p.id && fakeContains(manufacturerById(l.manufacturerId)?.name, filter.q!));
       const rows = state.providers.filter((p) => Boolean(p.archivedAt) === Boolean(filter.archived) && matches(p));
       return fakePageByName(rows, page);
@@ -107,9 +116,6 @@ export function createFakeCatalogStore() {
         id: randomUUID(),
         code: values.code ?? `SUP-${String(state.providers.length + 1).padStart(3, '0')}`,
         name: values.name,
-        contactPerson: values.contactPerson ?? null,
-        phone: values.phone ?? null,
-        email: values.email ?? null,
         web: values.web ?? null,
         note: values.note ?? null,
         createdBy: values.createdBy,
@@ -138,6 +144,33 @@ export function createFakeCatalogStore() {
     async listManufacturersOf(providerIds) {
       return new Map(await Promise.all(providerIds.map(async (id) => [id, await serviceProviders.listManufacturers(id)] as const)));
     },
+    async listContacts(providerIds) {
+      return new Map(
+        providerIds.map((id) => [
+          id,
+          state.contacts
+            .filter((c) => c.serviceProviderId === id)
+            .sort((a, b) => a.sortOrder - b.sortOrder)
+            .map((c) => ({ ...c })),
+        ]),
+      );
+    },
+    async replaceContacts(providerId, contacts, by) {
+      const kept = state.contacts.filter((c) => c.serviceProviderId !== providerId);
+      const added: ServiceProviderContact[] = contacts.map((contact, sortOrder) => ({
+        id: randomUUID(),
+        serviceProviderId: providerId,
+        sortOrder,
+        role: contact.role,
+        name: contact.name ?? null,
+        phone: contact.phone ?? null,
+        email: contact.email ?? null,
+        createdAt: now(),
+        createdBy: by,
+      }));
+      state.contacts.splice(0, state.contacts.length, ...kept, ...added);
+      return added.map((c) => ({ ...c }));
+    },
   };
 
   const repos: ManufacturerRepos = { manufacturers, serviceProviders, audit: createFakeAuditRepository(state.audit) };
@@ -163,5 +196,7 @@ export function createFakeCatalogStore() {
         return row;
       }),
     addManufacturer: (name: string) => manufacturers.insert({ name, createdBy: 'setup' }),
+    addContacts: (providerId: string, contacts: Parameters<ServiceProviderRepository['replaceContacts']>[1]) =>
+      serviceProviders.replaceContacts(providerId, contacts, 'setup'),
   };
 }

@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { auditLog } from '../../src/db/schema/index.ts';
 import { createTestApp } from '../helpers/app.ts';
 import { useTestDb } from '../helpers/db.ts';
-import { insertManufacturer, insertProvider } from '../helpers/factories.ts';
+import { insertManufacturer, insertProvider, insertProviderContact } from '../helpers/factories.ts';
 import { expectJson, expectProblem, roleClients } from '../helpers/http.ts';
 
 const db = useTestDb();
@@ -80,15 +80,34 @@ describe('GET /manufacturers/{id}', () => {
   it('returns the manufacturer with its providers in contact order', async () => {
     const { read, write } = await setup();
     const bosch = await insertManufacturer(db().app, { name: 'Bosch', note: 'Německo' });
-    const novak = await insertProvider(db().app, { name: 'Servis Novák', phone: '+420 111 222 333', email: 'novak@example.test' });
-    const svoboda = await insertProvider(db().app, { name: 'Elektro Svoboda', contactPerson: 'Jan Svoboda' });
+    const novak = await insertProvider(db().app, { name: 'Servis Novák', web: 'https://novak.example.test' });
+    const svoboda = await insertProvider(db().app, { name: 'Elektro Svoboda' });
+    await insertProviderContact(db().app, novak.id, { role: 'Dispečink', phone: '+420 111 222 333', email: 'novak@example.test' });
+    await insertProviderContact(db().app, novak.id, { role: 'Technik', name: 'Jan Novák', phone: '+420 111 222 444', email: null });
+    await insertProviderContact(db().app, svoboda.id, { role: 'Kontaktní osoba', name: 'Jan Svoboda', phone: '601 000 000' });
     await write.put(`/manufacturers/${bosch.id}/service-providers`, { providerIds: [svoboda.id, novak.id] });
 
     const body = await expectJson(await read.get(`/manufacturers/${bosch.id}`), 200, manufacturerDetailSchema);
     expect(body).toMatchObject({ name: 'Bosch', note: 'Německo', version: 1 });
     expect(body.providers).toEqual([
-      expect.objectContaining({ id: svoboda.id, name: 'Elektro Svoboda', contactPerson: 'Jan Svoboda', priority: 1, archivedAt: null }),
-      expect.objectContaining({ id: novak.id, name: 'Servis Novák', phone: '+420 111 222 333', email: 'novak@example.test', priority: 2 }),
+      expect.objectContaining({
+        id: svoboda.id,
+        name: 'Elektro Svoboda',
+        contacts: [{ role: 'Kontaktní osoba', name: 'Jan Svoboda', phone: '601 000 000', email: null }],
+        priority: 1,
+        archivedAt: null,
+      }),
+      expect.objectContaining({
+        id: novak.id,
+        name: 'Servis Novák',
+        web: 'https://novak.example.test',
+        // The first contact is the main one: the order is the one they were entered in.
+        contacts: [
+          { role: 'Dispečink', name: null, phone: '+420 111 222 333', email: 'novak@example.test' },
+          { role: 'Technik', name: 'Jan Novák', phone: '+420 111 222 444', email: null },
+        ],
+        priority: 2,
+      }),
     ]);
     expect(body.providers[0]?.code).toMatch(/^SUP-\d{3}$/);
   });
@@ -225,6 +244,22 @@ describe('PUT /manufacturers/{id}/service-providers', () => {
       rankedProviderListSchema,
     );
     expect(body.items.map((p) => [p.name, p.priority])).toEqual([['Gama servis', 1], ['Alfa servis', 2], ['Beta servis', 3]]);
+    // Providers without a contact answer an empty list, not a missing field.
+    expect(body.items.map((p) => p.contacts)).toEqual([[], [], []]);
+  });
+
+  it('answers the contacts of each provider with the new order', async () => {
+    const { write } = await setup();
+    const bosch = await insertManufacturer(db().app, { name: 'Bosch' });
+    const { a, b } = await providers();
+    await insertProviderContact(db().app, b.id, { role: 'Technik', name: 'Jan Novák', phone: '601 111 222' });
+
+    const body = await expectJson(
+      await write.put(`/manufacturers/${bosch.id}/service-providers`, { providerIds: [b.id, a.id] }),
+      200,
+      rankedProviderListSchema,
+    );
+    expect(body.items.map((p) => [p.name, p.contacts.map((c) => c.role)])).toEqual([['Beta servis', ['Technik']], ['Alfa servis', []]]);
   });
 
   it('reorders an existing order and can clear it', async () => {

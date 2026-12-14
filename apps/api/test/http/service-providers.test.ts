@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { auditLog, manufacturers } from '../../src/db/schema/index.ts';
 import { createTestApp } from '../helpers/app.ts';
 import { useTestDb } from '../helpers/db.ts';
-import { insertManufacturer, insertProvider } from '../helpers/factories.ts';
+import { insertManufacturer, insertProvider, insertProviderContact } from '../helpers/factories.ts';
 import { expectJson, expectProblem, roleClients } from '../helpers/http.ts';
 
 const db = useTestDb();
@@ -47,26 +47,32 @@ describe('GET /service-providers', () => {
     expect(body.items[0]?.code).toMatch(/^SUP-\d{3}$/);
   });
 
-  it('returns the contact data with each row', async () => {
+  it('returns the web address, the note and the contacts in their order with each row', async () => {
     const { read } = await setup();
-    await insertProvider(db().app, {
+    const novak = await insertProvider(db().app, {
       name: 'Servis Novák',
-      contactPerson: 'Jan Novák',
-      phone: '+420 111 222 333',
-      email: 'novak@example.test',
       web: 'https://novak.example.test',
       note: 'Do 16:00',
     });
+    await insertProviderContact(db().app, novak.id, { role: 'Technik', name: 'Jan Novák', phone: '+420 111 222 333', email: null });
+    await insertProviderContact(db().app, novak.id, { role: 'Dispečink', phone: null, email: 'novak@example.test' });
+    await insertProvider(db().app, { name: 'Servis Bez Kontaktu' });
     const body = await expectJson(await read.get('/service-providers'), 200, serviceProviderListSchema);
-    expect(body.items[0]).toMatchObject({
-      contactPerson: 'Jan Novák',
-      phone: '+420 111 222 333',
-      email: 'novak@example.test',
+    expect(body.items.map((p) => p.name)).toEqual(['Servis Bez Kontaktu', 'Servis Novák']);
+    expect(body.items[0]?.contacts).toEqual([]);
+    expect(body.items[1]).toMatchObject({
       web: 'https://novak.example.test',
       note: 'Do 16:00',
+      contacts: [
+        { role: 'Technik', name: 'Jan Novák', phone: '+420 111 222 333', email: null },
+        { role: 'Dispečink', name: null, phone: null, email: 'novak@example.test' },
+      ],
       version: 1,
       archivedAt: null,
     });
+    // The old single-contact fields are gone from the answer.
+    expect(body.items[1]).not.toHaveProperty('phone');
+    expect(body.items[1]).not.toHaveProperty('contactPerson');
   });
 
   it('returns the brands each provider services, by name with its priority, and none for a provider without', async () => {
@@ -100,10 +106,13 @@ describe('GET /service-providers', () => {
     expect(body.total).toBe(1);
   });
 
-  it('searches by code and by phone, with or without the spaces of the number', async () => {
+  it('searches by code and by the phone of any contact, with or without the spaces of the number', async () => {
     const { read } = await setup();
-    await insertProvider(db().app, { name: 'Alfa servis', phone: '+420 601 123 456' });
-    await insertProvider(db().app, { name: 'Beta servis', phone: '+420 777 234 111' });
+    const alfa = await insertProvider(db().app, { name: 'Alfa servis' });
+    const beta = await insertProvider(db().app, { name: 'Beta servis' });
+    await insertProviderContact(db().app, alfa.id, { phone: '+420 601 123 456' });
+    await insertProviderContact(db().app, beta.id, { phone: '+420 602 000 000' });
+    await insertProviderContact(db().app, beta.id, { phone: '+420 777 234 111' });
     const names = async (q: string) =>
       (await expectJson(await read.get(`/service-providers?q=${encodeURIComponent(q)}`), 200, serviceProviderListSchema)).items.map(
         (p) => p.name,
@@ -114,6 +123,17 @@ describe('GET /service-providers', () => {
     expect(await names('+420601123456')).toEqual(['Alfa servis']);
     expect(await names('777')).toEqual(['Beta servis']);
     expect(await names('999')).toEqual([]);
+  });
+
+  it('searches by the name of a contact', async () => {
+    const { read } = await setup();
+    const alfa = await insertProvider(db().app, { name: 'Alfa servis' });
+    await insertProvider(db().app, { name: 'Beta servis' });
+    await insertProviderContact(db().app, alfa.id, { role: 'Technik', name: 'Jiří Žák' });
+
+    const body = await expectJson(await read.get('/service-providers?q=zak'), 200, serviceProviderListSchema);
+    expect(body.items.map((p) => p.name)).toEqual(['Alfa servis']);
+    expect(body.total).toBe(1);
   });
 
   it('searches by the name of a brand the provider services, archived brands included', async () => {
@@ -202,8 +222,15 @@ describe('GET /service-providers/{id}', () => {
     await write.put(`/manufacturers/${bosch.id}/service-providers`, { providerIds: [svoboda.id, novak.id] });
     await write.put(`/manufacturers/${zanussi.id}/service-providers`, { providerIds: [novak.id] });
 
+    await insertProviderContact(db().app, novak.id, { role: 'Technik', name: 'Jan Novák', phone: '601 111 222' });
+    await insertProviderContact(db().app, novak.id, { role: 'Dispečink', phone: null, email: 'servis@example.test' });
+
     const body = await expectJson(await read.get(`/service-providers/${novak.id}`), 200, serviceProviderDetailSchema);
     expect(body).toMatchObject({ name: 'Servis Novák', version: 1 });
+    expect(body.contacts).toEqual([
+      { role: 'Technik', name: 'Jan Novák', phone: '601 111 222', email: null },
+      { role: 'Dispečink', name: null, phone: null, email: 'servis@example.test' },
+    ]);
     expect(body.manufacturers).toEqual([
       { id: bosch.id, name: 'Bosch', archivedAt: null, priority: 2 },
       { id: zanussi.id, name: 'Zanussi', archivedAt: null, priority: 1 },
@@ -243,18 +270,23 @@ describe('POST /service-providers', () => {
     const body = await expectJson(
       await write.post('/service-providers', {
         name: '  Servis Novák ',
-        contactPerson: 'Jan Novák',
-        phone: '+420 111 222 333',
-        email: ' novak@example.test ',
         web: 'https://novak.example.test',
         note: 'Do 16:00',
+        contacts: [
+          { role: ' Dispečink ', phone: '+420 111 222 333' },
+          { role: 'Technik', name: 'Jan Novák', email: ' novak@example.test ' },
+        ],
       }),
       201,
-      serviceProviderSchema,
+      serviceProviderDetailSchema,
     );
     expect(body).toMatchObject({
       name: 'Servis Novák',
-      email: 'novak@example.test',
+      web: 'https://novak.example.test',
+      contacts: [
+        { role: 'Dispečink', name: null, phone: '+420 111 222 333', email: null },
+        { role: 'Technik', name: 'Jan Novák', phone: null, email: 'novak@example.test' },
+      ],
       version: 1,
       archivedAt: null,
     });
@@ -263,19 +295,23 @@ describe('POST /service-providers', () => {
 
   it('needs only a name, and gives each provider its own code', async () => {
     const { write } = await setup();
-    const first = await expectJson(await write.post('/service-providers', { name: 'A' }), 201, serviceProviderSchema);
-    const second = await expectJson(await write.post('/service-providers', { name: 'A' }), 201, serviceProviderSchema);
-    expect(first).toMatchObject({ contactPerson: null, phone: null, email: null, web: null, note: null });
+    const first = await expectJson(await write.post('/service-providers', { name: 'A' }), 201, serviceProviderDetailSchema);
+    const second = await expectJson(await write.post('/service-providers', { name: 'A' }), 201, serviceProviderDetailSchema);
+    expect(first).toMatchObject({ web: null, note: null, contacts: [], manufacturers: [] });
     expect(second.code).not.toBe(first.code);
   });
 
   it('writes an audit entry with the initial fields', async () => {
     const { write } = await setup();
-    const body = await expectJson(await write.post('/service-providers', { name: 'A', phone: '123' }), 201, serviceProviderSchema);
+    const body = await expectJson(
+      await write.post('/service-providers', { name: 'A', contacts: [{ role: 'Dispečink', phone: '123' }] }),
+      201,
+      serviceProviderDetailSchema,
+    );
     const [entry, ...rest] = await auditOf('service_provider', body.id);
     expect(rest).toEqual([]);
     expect(entry).toMatchObject({ action: 'create' });
-    expect(entry?.changes).toMatchObject({ name: { to: 'A' }, phone: { to: '123' } });
+    expect(entry?.changes).toMatchObject({ name: { to: 'A' }, contacts: { from: [], to: ['Dispečink · 123'] } });
   });
 
   it('creates the provider with the brands it services, ranked last for each', async () => {
@@ -319,10 +355,17 @@ describe('POST /service-providers', () => {
       {},
       { name: '   ' },
       { name: 'x'.repeat(121) },
-      { name: 'X', email: 'not-an-email' },
+      { name: 'X', contacts: [{ role: 'Technik' }] },
+      { name: 'X', contacts: [{ phone: '601123456' }] },
+      { name: 'X', contacts: [{ role: 'Technik', email: 'not-an-email' }] },
+      { name: 'X', contacts: [{ role: 'Technik', phone: 'zavolat ráno' }] },
+      { name: 'X', contacts: Array.from({ length: 21 }, () => ({ role: 'Technik', phone: '601123456' })) },
+      // The single contact fields of a provider were replaced by the list.
+      { name: 'X', phone: '601123456' },
+      { name: 'X', email: 'novak@example.test' },
+      { name: 'X', contactPerson: 'Jan Novák' },
       { name: 'X', web: 'javascript:alert(1)' },
       { name: 'X', web: 'novak.example.test' },
-      { name: 'X', phone: '' },
       { name: 'X', note: '' },
       { name: 'X', code: 'SUP-999' },
       { name: 'X', manufacturerIds: ['nope'] },
@@ -336,24 +379,24 @@ describe('POST /service-providers', () => {
 describe('PATCH /service-providers/{id}', () => {
   it('changes the fields sent and clears a field with null', async () => {
     const { write } = await setup();
-    const novak = await insertProvider(db().app, { name: 'Servis Novák', phone: '123', email: 'novak@example.test' });
+    const novak = await insertProvider(db().app, { name: 'Servis Novák', note: 'Do 16:00' });
     const renamed = await expectJson(
       await write.patch(`/service-providers/${novak.id}`, { version: 1, name: 'Novák servis', web: 'https://novak.example.test' }),
       200,
       serviceProviderSchema,
     );
-    expect(renamed).toMatchObject({ name: 'Novák servis', phone: '123', web: 'https://novak.example.test', version: 2 });
+    expect(renamed).toMatchObject({ name: 'Novák servis', note: 'Do 16:00', web: 'https://novak.example.test', version: 2 });
     const cleared = await expectJson(
-      await write.patch(`/service-providers/${novak.id}`, { version: 2, phone: null, email: null }),
+      await write.patch(`/service-providers/${novak.id}`, { version: 2, web: null, note: null }),
       200,
       serviceProviderSchema,
     );
-    expect(cleared).toMatchObject({ name: 'Novák servis', phone: null, email: null, version: 3 });
+    expect(cleared).toMatchObject({ name: 'Novák servis', web: null, note: null, version: 3 });
   });
 
   it('keeps the code and audits only what changed', async () => {
     const { write } = await setup();
-    const novak = await insertProvider(db().app, { name: 'Servis Novák', phone: '123' });
+    const novak = await insertProvider(db().app, { name: 'Servis Novák', note: 'Do 16:00' });
     const body = await expectJson(
       await write.patch(`/service-providers/${novak.id}`, { version: 1, name: 'Novák servis' }),
       200,
@@ -373,19 +416,68 @@ describe('PATCH /service-providers/{id}', () => {
     await write.put(`/manufacturers/${a!.id}/service-providers`, { providerIds: [other.id, novak.id] });
 
     const saved = await expectJson(
-      await write.patch(`/service-providers/${novak.id}`, { version: 1, phone: '123', manufacturerIds: [b!.id] }),
+      await write.patch(`/service-providers/${novak.id}`, {
+        version: 1,
+        note: 'Do 16:00',
+        contacts: [{ role: 'Dispečink', phone: '123' }],
+        manufacturerIds: [b!.id],
+      }),
       200,
       serviceProviderDetailSchema,
     );
-    expect(saved).toMatchObject({ phone: '123', version: 2 });
+    expect(saved).toMatchObject({ note: 'Do 16:00', contacts: [{ role: 'Dispečink', phone: '123' }], version: 2 });
     expect(saved.manufacturers.map((m) => [m.name, m.priority])).toEqual([['Beta', 1]]);
     const detail = await expectJson(await read.get(`/manufacturers/${a!.id}`), 200, manufacturerDetailSchema);
     expect(detail.providers.map((p) => [p.id, p.priority])).toEqual([[other.id, 1]]);
     const entries = await auditOf('service_provider', novak.id);
     expect(entries.at(-1)?.changes).toMatchObject({
-      phone: { from: null, to: '123' },
+      note: { from: null, to: 'Do 16:00' },
+      contacts: { from: [], to: ['Dispečink · 123'] },
       manufacturers: { from: [a!.id], to: [b!.id] },
     });
+  });
+
+  it('replaces the whole list of contacts, keeps their order and clears them with an empty list', async () => {
+    const { write, read } = await setup();
+    const novak = await insertProvider(db().app, { name: 'Servis Novák' });
+    await insertProviderContact(db().app, novak.id, { role: 'Starý kontakt', phone: '111 222 333' });
+    const path = `/service-providers/${novak.id}`;
+
+    const replaced = await expectJson(
+      await write.patch(path, {
+        version: 1,
+        contacts: [
+          { role: 'Technik', name: 'Jan Novák', phone: '+420 601 111 222' },
+          { role: 'Dispečink', email: 'servis@example.test' },
+        ],
+      }),
+      200,
+      serviceProviderDetailSchema,
+    );
+    expect(replaced).toMatchObject({ version: 2 });
+    expect(replaced.contacts.map((c) => c.role)).toEqual(['Technik', 'Dispečink']);
+    expect((await expectJson(await read.get(path), 200, serviceProviderDetailSchema)).contacts).toEqual(replaced.contacts);
+    expect((await auditOf('service_provider', novak.id)).at(-1)?.changes).toMatchObject({
+      contacts: {
+        from: ['Starý kontakt · 111 222 333'],
+        to: ['Technik · Jan Novák · +420 601 111 222', 'Dispečink · servis@example.test'],
+      },
+    });
+
+    const cleared = await expectJson(await write.patch(path, { version: 2, contacts: [] }), 200, serviceProviderDetailSchema);
+    expect(cleared).toMatchObject({ version: 3, contacts: [] });
+  });
+
+  it('writes nothing when only the contacts are sent and they are the same', async () => {
+    const { write } = await setup();
+    const novak = await insertProvider(db().app, { name: 'Servis Novák' });
+    const path = `/service-providers/${novak.id}`;
+    const contacts = [{ role: 'Technik', name: 'Jan Novák', phone: '601 111 222' }];
+    await write.patch(path, { version: 1, contacts });
+
+    const same = await expectJson(await write.patch(path, { version: 2, contacts }), 200, serviceProviderDetailSchema);
+    expect(same).toMatchObject({ version: 2, contacts: [{ role: 'Technik' }] });
+    expect(await auditOf('service_provider', novak.id)).toHaveLength(1);
   });
 
   it('changes only the brands, and writes nothing when they are the same', async () => {
@@ -437,6 +529,13 @@ describe('PATCH /service-providers/{id}', () => {
     await expectProblem(await write.patch(path, { version: 1, name: '' }), 400, 'validation_error');
     await expectProblem(await write.patch(path, { version: 1, name: null }), 400, 'validation_error');
     await expectProblem(await write.patch(path, { version: 1, email: 'nope' }), 400, 'validation_error');
+    await expectProblem(await write.patch(path, { version: 1, phone: '601123456' }), 400, 'validation_error');
+    await expectProblem(await write.patch(path, { version: 1, contacts: [{ role: 'Technik' }] }), 400, 'validation_error');
+    await expectProblem(
+      await write.patch(path, { version: 1, contacts: [{ role: 'Technik', email: 'nope' }] }),
+      400,
+      'validation_error',
+    );
     await expectProblem(await write.patch(path, { version: 1, web: 'javascript:alert(1)' }), 400, 'validation_error');
   });
 
@@ -528,13 +627,13 @@ describe('PUT /service-providers/{id}/manufacturers', () => {
     const { write } = await setup();
     const novak = await insertProvider(db().app, { name: 'Servis Novák' });
     const { a } = await brands();
-    const edited = await expectJson(await write.patch(`/service-providers/${novak.id}`, { version: 1, phone: '123' }), 200, serviceProviderSchema);
+    const edited = await expectJson(await write.patch(`/service-providers/${novak.id}`, { version: 1, note: 'Do 16:00' }), 200, serviceProviderSchema);
     const saved = await expectJson(
       await write.put(`/service-providers/${novak.id}/manufacturers`, { version: edited.version, manufacturerIds: [a.id] }),
       200,
       serviceProviderDetailSchema,
     );
-    expect(saved).toMatchObject({ phone: '123', version: 3 });
+    expect(saved).toMatchObject({ note: 'Do 16:00', version: 3 });
   });
 
   it('answers 409 for a stale version, whoever changed the provider, and saves nothing', async () => {
@@ -659,6 +758,11 @@ describe('roles on the service provider routes', () => {
     }
     await expectProblem(await read.post('/service-providers', { name: 'X' }), 403, 'forbidden');
     await expectProblem(await read.patch(`/service-providers/${novak.id}`, { version: 1, name: 'X' }), 403, 'forbidden');
+    await expectProblem(
+      await read.patch(`/service-providers/${novak.id}`, { version: 1, contacts: [{ role: 'Technik', phone: '601123456' }] }),
+      403,
+      'forbidden',
+    );
     await expectProblem(await read.post(`/service-providers/${novak.id}/archive`, { version: 1 }), 403, 'forbidden');
     await expectProblem(await read.post(`/service-providers/${novak.id}/restore`, { version: 1 }), 403, 'forbidden');
     await expectProblem(await read.put(`/service-providers/${novak.id}/manufacturers`, { version: 1, manufacturerIds: [] }), 403, 'forbidden');

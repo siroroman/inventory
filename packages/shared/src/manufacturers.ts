@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { contactSchema } from './contacts.ts';
 import { hasChange, nullableText, pageOf, recordFields, requiredText } from './fields.ts';
 import { searchPageQuery, versionField } from './http.ts';
 import { serviceProviderSchema } from './service-providers.ts';
@@ -18,10 +19,12 @@ export const manufacturerListSchema = pageOf(manufacturerSchema);
  * marked) until someone removes them from the order.
  */
 export const rankedProviderSchema = serviceProviderSchema
-  .pick({ id: true, code: true, name: true, contactPerson: true, phone: true, email: true, web: true, archivedAt: true })
+  .pick({ id: true, code: true, name: true, web: true, archivedAt: true })
   .extend({
     /** 1 is contacted first. */
     priority: z.number().int().min(1),
+    /** Who to reach, in the order they were entered (the first is the main contact). */
+    contacts: z.array(contactSchema),
   });
 export type RankedProviderDto = z.infer<typeof rankedProviderSchema>;
 

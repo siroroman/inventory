@@ -31,14 +31,15 @@ type Props = {
   busy?: boolean;
 };
 
-/** What a card offers to reach the provider; only what is known. */
+/** What a card offers to reach the provider: its main (first) contact and its web; only what is known. */
 function ContactActions({ provider }: { provider: RankedProviderDto }) {
   const { t } = useTranslation();
-  const { name, phone, email, web } = provider;
+  const { name, web } = provider;
+  const main = provider.contacts[0];
   return (
     <ContactButtons
-      phone={phone}
-      email={email}
+      phone={main?.phone}
+      email={main?.email}
       web={web}
       labels={{
         call: t('manufacturer.call', { name }),
@@ -58,6 +59,9 @@ function ProviderCard({
   ...props
 }: { provider: RankedProviderDto; position: number; handle?: ReactNode } & ComponentProps<'li'>) {
   const { t } = useTranslation();
+  // The card shows the first contact; the rest are on the supplier's own screen.
+  const main = provider.contacts[0];
+  const others = provider.contacts.length - 1;
   return (
     <li className={cn('flex items-center gap-2 rounded-lg border bg-card p-3', className)} {...props}>
       {handle}
@@ -78,8 +82,9 @@ function ProviderCard({
           </Link>
           {provider.archivedAt && <ArchivedBadge className="ml-2 align-middle" />}
           <p className="mt-0.5 text-sm break-words text-muted-foreground">
-            {[provider.contactPerson, provider.phone].filter(Boolean).join(' · ') || t('common.empty')}
+            {[main?.role, main?.name, main?.phone ?? main?.email].filter(Boolean).join(' · ') || t('common.empty')}
           </p>
+          {others > 0 && <p className="text-xs text-muted-foreground">{t('manufacturer.moreContacts', { count: others })}</p>}
         </div>
         <ContactActions provider={provider} />
       </div>

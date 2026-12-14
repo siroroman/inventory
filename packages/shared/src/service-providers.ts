@@ -1,8 +1,7 @@
 import { z } from 'zod';
-import { emailAddress, hasChange, nullableText, pageOf, recordFields, requiredText, timestamp } from './fields.ts';
+import { contactListInput, contactSchema } from './contacts.ts';
+import { hasChange, nullableText, pageOf, recordFields, requiredText, timestamp } from './fields.ts';
 import { archivedQuery, searchPageQuery, versionField } from './http.ts';
-
-const email = emailAddress;
 
 /**
  * A web link the SPA renders as an anchor: only http(s), so a `javascript:` link never gets in,
@@ -20,13 +19,10 @@ const web = z
   });
 
 /** The same rules, for a form to check before it sends. */
-export { email as serviceProviderEmail, web as serviceProviderWeb };
+export { web as serviceProviderWeb };
 
 const providerFields = {
   name: requiredText(120),
-  contactPerson: nullableText(120),
-  phone: nullableText(40),
-  email: email.nullable(),
   web: web.nullable(),
   note: nullableText(2000),
 };
@@ -47,8 +43,9 @@ export const servicedBrandSchema = z.object({
 });
 export type ServicedBrandDto = z.infer<typeof servicedBrandSchema>;
 
-/** A provider with the brands it services. */
+/** A provider with who to reach (in the order they were entered) and the brands it services. */
 export const serviceProviderDetailSchema = serviceProviderSchema.extend({
+  contacts: z.array(contactSchema),
   manufacturers: z.array(servicedBrandSchema),
 });
 export type ServiceProviderDetailDto = z.infer<typeof serviceProviderDetailSchema>;
@@ -59,17 +56,20 @@ export const serviceProviderListSchema = pageOf(serviceProviderDetailSchema);
 /** The whole set of brands a provider services; saving it with the provider makes a form one request. */
 const manufacturerIds = z.array(z.uuid()).max(100);
 
-const optionalFields = { contactPerson: true, phone: true, email: true, web: true, note: true, manufacturerIds: true } as const;
+const optionalFields = { web: true, note: true, contacts: true, manufacturerIds: true } as const;
 
-export const createServiceProviderBody = z.strictObject({ ...providerFields, manufacturerIds }).partial(optionalFields);
+export const createServiceProviderBody = z
+  .strictObject({ ...providerFields, contacts: contactListInput, manufacturerIds })
+  .partial(optionalFields);
 export type CreateServiceProviderBody = z.infer<typeof createServiceProviderBody>;
 
 /**
- * Only the fields present change; `null` clears a contact field or the note. `manufacturerIds`, when
- * present, replaces the brands the provider services (see `setManufacturersBody`).
+ * Only the fields present change; `null` clears the web address or the note. `contacts`, when
+ * present, replaces the whole list (`[]` clears it). `manufacturerIds`, when present, replaces the
+ * brands the provider services (see `setManufacturersBody`).
  */
 export const updateServiceProviderBody = z
-  .strictObject({ ...providerFields, manufacturerIds, version: versionField })
+  .strictObject({ ...providerFields, contacts: contactListInput, manufacturerIds, version: versionField })
   .partial({ name: true, ...optionalFields })
   .refine(hasChange, { message: 'Nothing to change' });
 export type UpdateServiceProviderBody = z.infer<typeof updateServiceProviderBody>;
