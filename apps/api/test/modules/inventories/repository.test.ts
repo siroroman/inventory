@@ -86,6 +86,39 @@ describe('inventory repository', () => {
       expect(rows.map((r) => r.itemId).sort()).toEqual([accounted.id, both.id].sort());
     });
 
+    it('adds to the list what a start now would take and the run has no row for, unchecked and once', async () => {
+      const { praha, patro, brno } = await tree();
+      const user = await insertUser(t().app);
+      const listed = await insertItem(t().app, { locationId: praha.id });
+      await insertExternalId(t().app, listed.id, 'Účetnictví', '73-1');
+      const run = await repo().insert({ locationId: praha.id, scopeSource: 'Účetnictví', createdBy: user.id, createdAt: at(0) });
+      expect(await repo().snapshot(run.id, praha.id, 'Účetnictví')).toBe(1);
+      const created = await insertItem(t().app, { locationId: patro.id });
+      await insertExternalId(t().app, created.id, 'účetnictví', '73-2');
+      const found = await insertItem(t().app, { locationId: praha.id });
+      await insertExternalId(t().app, found.id, 'Účetnictví', '73-3');
+      await insertInventoryItem(t().app, { inventoryId: run.id, itemId: found.id, kind: 'elsewhere', locationId: praha.id });
+      const outOfScope = await insertItem(t().app, { locationId: patro.id });
+      await insertExternalId(t().app, outOfScope.id, 'Revize ILKO', 'S 130');
+      const elsewhere = await insertItem(t().app, { locationId: brno.id });
+      await insertExternalId(t().app, elsewhere.id, 'Účetnictví', '74-1');
+
+      expect(await repo().countAddable(run.id, praha.id, 'Účetnictví')).toBe(1);
+      expect(await repo().addToList(run.id, praha.id, 'Účetnictví')).toBe(1);
+      expect(await repo().countAddable(run.id, praha.id, 'Účetnictví')).toBe(0);
+      expect(await repo().addToList(run.id, praha.id, 'Účetnictví')).toBe(0);
+
+      const rows = await t().app.select().from(inventoryItems).where(eq(inventoryItems.inventoryId, run.id));
+      expect(rows.map((r) => r.itemId).sort()).toEqual([listed.id, created.id, found.id].sort());
+      expect(rows.find((r) => r.itemId === created.id)).toMatchObject({
+        kind: 'expected',
+        locationId: patro.id,
+        checkedAt: null,
+        outcome: null,
+      });
+      expect(rows.find((r) => r.itemId === found.id)!.kind).toBe('elsewhere');
+    });
+
     it('lists the sources of the external IDs among the items a run would check, case folded, in Czech order', async () => {
       const { praha, patro, brno } = await tree();
       const a = await insertItem(t().app, { locationId: praha.id });

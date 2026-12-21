@@ -122,6 +122,29 @@ export function createFakeInventoryStore() {
     );
   };
 
+  /** Puts the items on the run's list, unchecked, at their location, like the start and `addToList` do. */
+  const listItems = (inventoryId: string, items: ReturnType<typeof snapshotItems>) => {
+    for (const item of items) {
+      state.rows.push({
+        id: randomUUID(),
+        inventoryId,
+        itemId: item.id,
+        kind: 'expected',
+        locationId: item.locationId!,
+        registeredLocationId: null,
+        checkedAt: null,
+        checkedBy: null,
+        method: null,
+        wasMissing: false,
+        movedAt: null,
+        movedBy: null,
+        outcome: null,
+        note: null,
+      });
+    }
+    return items.length;
+  };
+
   const visible = (row: Row) =>
     (row.kind === 'expected' && !itemById(row.itemId).archivedAt) || (row.kind !== 'expected' && row.checkedAt !== null);
   const rowsOf = (inventoryId: string) => state.rows.filter((r) => r.inventoryId === inventoryId);
@@ -185,26 +208,16 @@ export function createFakeInventoryStore() {
       return { ...run };
     },
     async snapshot(inventoryId, rootId, scopeSource) {
-      const items = snapshotItems(rootId, scopeSource);
-      for (const item of items) {
-        state.rows.push({
-          id: randomUUID(),
-          inventoryId,
-          itemId: item.id,
-          kind: 'expected',
-          locationId: item.locationId!,
-          registeredLocationId: null,
-          checkedAt: null,
-          checkedBy: null,
-          method: null,
-          wasMissing: false,
-          movedAt: null,
-          movedBy: null,
-          outcome: null,
-          note: null,
-        });
-      }
-      return items.length;
+      return listItems(inventoryId, snapshotItems(rootId, scopeSource));
+    },
+    async countAddable(inventoryId, rootId, scopeSource) {
+      return snapshotItems(rootId, scopeSource).filter((i) => !findRow(inventoryId, i.id)).length;
+    },
+    async addToList(inventoryId, rootId, scopeSource) {
+      return listItems(
+        inventoryId,
+        snapshotItems(rootId, scopeSource).filter((i) => !findRow(inventoryId, i.id)),
+      );
     },
     async previewCounts(rootId, scopeSource) {
       const items = snapshotItems(rootId, scopeSource);

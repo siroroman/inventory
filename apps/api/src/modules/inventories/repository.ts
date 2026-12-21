@@ -195,6 +195,10 @@ const hasSource = (source: string) =>
 const inSnapshot = (rootId: string, scopeSource: string | null = null) =>
   sql`i.archived_at IS NULL AND i.location_id IN (${subtreeOf(rootId)})${scopeSource ? sql` AND ${hasSource(scopeSource)}` : sql``}`;
 
+/** The item `i` has no row in the run, of any kind. */
+const notInRun = (inventoryId: string) =>
+  sql`NOT EXISTS (SELECT 1 FROM inventory_items r WHERE r.inventory_id = ${inventoryId} AND r.item_id = i.id)`;
+
 /** The rows a person sees: the list taken at the start without the items archived since, plus the items found or added (checked ones). */
 const visibleRow = or(
   and(eq(inventoryItems.kind, 'expected'), isNull(items.archivedAt)),
@@ -286,6 +290,31 @@ export function createInventoryRepository(db: DbExecutor) {
       const result = await db.execute(sql`
         INSERT INTO inventory_items (inventory_id, item_id, kind, location_id)
         SELECT ${inventoryId}::uuid, i.id, 'expected', i.location_id FROM items i WHERE ${inSnapshot(rootId, scopeSource)}`);
+      return result.rowCount ?? 0;
+    },
+
+    /**
+     * How many items a start now would put on the list that the run has no row for: created in the
+     * subtree or moved into it since the start, or given an external ID of the scope since.
+     */
+    async countAddable(inventoryId: string, rootId: string, scopeSource: string | null = null): Promise<number> {
+      const result = await db.execute<{ n: number }>(sql`
+        SELECT count(*)::int AS n FROM items i
+         WHERE ${inSnapshot(rootId, scopeSource)} AND ${notInRun(inventoryId)}`);
+      return result.rows[0]!.n;
+    },
+
+    /**
+     * Puts the items of `countAddable` on the list of the run, unchecked, at their location, like the
+     * start did with the others. Rows the run already has (of any kind, checked or not) stay as they
+     * are. Returns how many were added.
+     */
+    async addToList(inventoryId: string, rootId: string, scopeSource: string | null = null): Promise<number> {
+      const result = await db.execute(sql`
+        INSERT INTO inventory_items (inventory_id, item_id, kind, location_id)
+        SELECT ${inventoryId}::uuid, i.id, 'expected', i.location_id FROM items i
+         WHERE ${inSnapshot(rootId, scopeSource)} AND ${notInRun(inventoryId)}
+        ON CONFLICT (inventory_id, item_id) DO NOTHING`);
       return result.rowCount ?? 0;
     },
 

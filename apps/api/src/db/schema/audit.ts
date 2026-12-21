@@ -18,8 +18,8 @@ export const auditLog = pgTable(
     index('audit_log_entity_idx').on(t.entityType, t.entityId, t.occurredAt.desc()),
     check(
       'audit_log_action_valid',
-      // The last seven are the actions of an inventory run (SPEC §9.3 rule 16).
-      sql`${t.action} in ('create', 'update', 'archive', 'restore', 'delete', 'start', 'check', 'uncheck', 'finish', 'cancel', 'reopen', 'mark_missing', 'unmark_missing', 'note')`,
+      // From 'start' on, the actions of an inventory run (SPEC §9.3 rule 16).
+      sql`${t.action} in ('create', 'update', 'archive', 'restore', 'delete', 'start', 'check', 'uncheck', 'finish', 'cancel', 'reopen', 'mark_missing', 'unmark_missing', 'note', 'add_items')`,
     ),
   ],
 );

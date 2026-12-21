@@ -380,6 +380,52 @@ describe('POST /inventories/{id}/finish', () => {
   });
 });
 
+describe('POST /inventories/{id}/add-items', () => {
+  it('puts the items added since the start on the list, unchecked, and audits it', async () => {
+    const { read, write } = await setup();
+    const { top, patro } = await praha();
+    const run = await expectJson(await write.post('/inventories', { locationId: top.id }), 201, inventorySchema);
+    expect(run).toMatchObject({ addableCount: 0, counts: { expected: 2 } });
+    const projector = await insertItem(db().app, { locationId: patro.id, name: 'Projektor' });
+
+    const before = await expectJson(await read.get(`/inventories/${run.id}`), 200, inventorySchema);
+    expect(before.addableCount).toBe(1);
+    const body = await expectJson(await write.post(`/inventories/${run.id}/add-items`), 200, inventorySchema);
+
+    expect(body).toMatchObject({ addableCount: 0, version: run.version, counts: { expected: 3, checked: 0 } });
+    const rows = await expectJson(await read.get(`/inventories/${run.id}/items`), 200, inventoryRowsSchema);
+    expect(rows.items.find((r) => r.id === projector.id)).toMatchObject({
+      kind: 'expected',
+      locationId: patro.id,
+      checkedAt: null,
+    });
+    expect((await write.post(`/inventories/${run.id}/items/${projector.id}/check`)).status).toBe(200);
+    const audit = await auditOf(run.id);
+    expect(audit.map((e) => e.action)).toEqual(['start', 'add_items', 'check']);
+    expect(audit[1]!.changes).toEqual({ items: { from: null, to: 1 } });
+    // Nothing left to add: no error and no audit entry.
+    await expectJson(await write.post(`/inventories/${run.id}/add-items`), 200, inventorySchema);
+    expect(await auditOf(run.id)).toHaveLength(3);
+  });
+
+  it('answers 409 for an ended run, 404 for an unknown one, 403 for readers and 401 for anonymous callers', async () => {
+    const { app, read, write } = await setup();
+    const { top } = await praha();
+    const run = await expectJson(await write.post('/inventories', { locationId: top.id }), 201, inventorySchema);
+
+    await expectProblem(await read.post(`/inventories/${run.id}/add-items`), 403, 'forbidden');
+    await expectProblem(await api(app).post(`/inventories/${run.id}/add-items`), 401, 'unauthenticated');
+    await expectProblem(await write.post(`/inventories/${MISSING}/add-items`), 404, 'not_found');
+    const finished = await expectJson(
+      await write.post(`/inventories/${run.id}/finish`, { version: run.version }),
+      200,
+      inventorySchema,
+    );
+    expect(finished.addableCount).toBe(0);
+    await expectProblem(await write.post(`/inventories/${run.id}/add-items`), 409, 'inventory_closed');
+  });
+});
+
 describe('POST /inventories/{id}/reopen', () => {
   it('takes a finished run back, keeps checks and flags and audits it', async () => {
     const { read, write } = await setup();
