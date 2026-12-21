@@ -67,6 +67,11 @@ export type InventoryDetail = InventoryEntry & {
   locations: InventoryLocationEntry[];
   /** Finish, cancel and reopen, oldest first. */
   history: RunEvent[];
+  /**
+   * Items a start now would put on the list that the run does not have (created, moved in or given
+   * an external ID of the scope since the start); `addItems` puts them on it. 0 for an ended run.
+   */
+  addableCount: number;
 };
 
 /**
@@ -510,15 +515,17 @@ export function createInventoryService({ repos, transact, now = () => new Date()
     assertRole(actor, 'read');
     const row = await repos.inventories.findById(id);
     if (!row) throw new DomainError('not_found');
-    const [progress, checkers, activeNow, counts, participants, history] = await Promise.all([
+    const inProgress = row.status === 'in_progress';
+    const [progress, checkers, activeNow, counts, participants, history, addableCount] = await Promise.all([
       repos.inventories.locationProgress(id),
       repos.inventories.locationCheckers(id),
-      row.status === 'in_progress'
+      inProgress
         ? repos.inventories.recentCheckers(id, new Date(now().getTime() - ACTIVE_WINDOW_MS))
         : Promise.resolve([]),
       repos.inventories.counts([id]),
       repos.inventories.participants([id]),
       repos.inventories.history(id),
+      inProgress ? repos.inventories.countAddable(id, row.locationId, row.scopeSource) : Promise.resolve(0),
     ]);
     const paths = await repos.locations.findPaths([row.locationId, ...progress.map((p) => p.locationId)]);
     const entry = toEntry(row, paths, counts, participants);
@@ -533,7 +540,7 @@ export function createInventoryService({ repos, transact, now = () => new Date()
         return [{ ...self, path, total, checked, extra, missing, participants }];
       })
       .sort(byPath);
-    return { ...entry, activeNow, locations, history };
+    return { ...entry, activeNow, locations, history, addableCount };
   }
 
   return {
@@ -646,6 +653,30 @@ export function createInventoryService({ repos, transact, now = () => new Date()
           },
         });
         return run.id;
+      });
+      return get(actor, id);
+    },
+
+    /**
+     * Puts on the list of a run in progress the items a start now would take that the run does not
+     * have: created or moved into the subtree, or given an external ID of the scope, since the start
+     * (SPEC §9.3 rule 20). They come unchecked, to be checked like the rest. Rows the run has stay as
+     * they are. Like a tick it runs with the run's row locked shared, so it never passes a finish or
+     * cancel; adding nothing is no error and leaves no audit entry.
+     */
+    async addItems(actor: Actor, id: string): Promise<InventoryDetail> {
+      assertRole(actor, 'write');
+      await transact(async (r) => {
+        const run = await lockOpen(r, id);
+        const added = await r.inventories.addToList(id, run.locationId, run.scopeSource);
+        if (added === 0) return;
+        await r.audit.record({
+          userId: actor.id,
+          entityType: 'inventory',
+          entityId: id,
+          action: 'add_items',
+          changes: { items: { from: null, to: added } },
+        });
       });
       return get(actor, id);
     },

@@ -153,6 +153,7 @@ export function inventory(over: Record<string, unknown> = {}) {
     activeNow: [] as unknown[],
     locations: [] as unknown[],
     history: [] as unknown[],
+    addableCount: 0,
     ...over,
   };
 }

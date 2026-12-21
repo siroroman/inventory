@@ -43,6 +43,7 @@ export function toInventoryDto(row: InventoryDetail): InventoryDto {
     activeNow: row.activeNow,
     locations: row.locations,
     history: row.history.map((event) => ({ action: event.action, at: event.at.toISOString(), by: event.by })),
+    addableCount: row.addableCount,
   };
 }
 

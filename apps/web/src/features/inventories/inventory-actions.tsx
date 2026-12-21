@@ -1,6 +1,6 @@
 import type { InventoryDto } from '@inventory/shared';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, Ban, CheckCheck, RotateCcw } from 'lucide-react';
+import { Archive, ArchiveRestore, Ban, CheckCheck, ListPlus, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { toast } from 'sonner';
@@ -15,12 +15,21 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { invalidateAfterWrite } from '@/lib/query';
-import { archiveInventory, cancelInventory, finishInventory, reopenInventory, restoreInventory } from './api';
+import {
+  addInventoryItems,
+  archiveInventory,
+  cancelInventory,
+  finishInventory,
+  reopenInventory,
+  restoreInventory,
+} from './api';
 import { runFigures } from './inventory-summary';
 
-type Action = 'finish' | 'cancel' | 'reopen' | 'archive' | 'restore';
+type Action = 'addItems' | 'finish' | 'cancel' | 'reopen' | 'archive' | 'restore';
 
-const request = {
+const request: Record<Action, (id: string, version: number) => Promise<unknown>> = {
+  // Adding to the list leaves the run's version alone, so it needs none.
+  addItems: (id) => addInventoryItems(id),
   finish: finishInventory,
   cancel: cancelInventory,
   reopen: reopenInventory,
@@ -29,8 +38,9 @@ const request = {
 };
 
 /**
- * The buttons of a run's overview: a run in progress can be finished or cancelled, a finished or
- * cancelled one reopened or archived, an archived one restored. Everything but
+ * The buttons of a run's overview: a run in progress can be finished or cancelled, and gets the
+ * items added since its start on its list when there are some (`addableCount`); a finished or
+ * cancelled one can be reopened or archived, an archived one restored. Everything but
  * restoring asks first (the finish says how many items stay not checked and how many are missing).
  * Whoever renders it decides who may see it (writers).
  * A failure (somebody ended it meanwhile, a stale version) is toasted by the query client, and the
@@ -51,6 +61,7 @@ export function InventoryActions({ inventory }: { inventory: InventoryDto }) {
   // What the finish leaves not checked: the list without what is checked or flagged as missing.
   const { unchecked, missing } = runFigures(inventory.counts);
   const inProgress = inventory.status === 'in_progress';
+  const addable = inProgress ? inventory.addableCount : 0;
   const archived = inventory.archivedAt !== null;
   // A finished or cancelled run (not archived) can be taken back or archived; an archived one is restored first.
   const canReopen = !inProgress && !archived;
@@ -58,6 +69,12 @@ export function InventoryActions({ inventory }: { inventory: InventoryDto }) {
   return (
     <>
       <div className="flex flex-wrap gap-2">
+        {addable > 0 && (
+          <Button variant="outline" disabled={change.isPending} onClick={() => setAsking('addItems')}>
+            <ListPlus aria-hidden />
+            {t('inventory.actions.addItems', { count: addable })}
+          </Button>
+        )}
         {inProgress && (
           <>
             <Button disabled={change.isPending} onClick={() => setAsking('finish')}>
@@ -107,11 +124,15 @@ export function InventoryActions({ inventory }: { inventory: InventoryDto }) {
                     ]
                       .filter(Boolean)
                       .join(' ')
-                  : t(`inventory.${asking}.hint`)}
+                  : asking === 'addItems'
+                    ? t('inventory.addItems.hint', { count: addable })
+                    : t(`inventory.${asking}.hint`)}
               </AlertDialogDescription>
               <AlertDialogFooter>
                 <AlertDialogCancel>{t('inventory.back')}</AlertDialogCancel>
-                <AlertDialogAction onClick={() => change.mutate(asking)}>{t(`inventory.actions.${asking}`)}</AlertDialogAction>
+                <AlertDialogAction onClick={() => change.mutate(asking)}>
+                  {asking === 'addItems' ? t('inventory.addItems.confirm') : t(`inventory.actions.${asking}`)}
+                </AlertDialogAction>
               </AlertDialogFooter>
             </>
           )}

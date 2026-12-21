@@ -172,6 +172,19 @@ const setNote = defineRoute({
   responses: { 200: { description: 'The row, with its note', content: jsonContent(inventoryRowSchema) } },
 });
 
+const addItems = defineRoute({
+  method: 'post',
+  path: '/inventories/{id}/add-items',
+  minRole: 'write',
+  tags: ['inventories'],
+  summary:
+    'Put on the list of a run in progress the items it does not have that a start now would take (created, moved ' +
+    'in or given an external ID of the scope since the start), unchecked; `addableCount` says how many',
+  request: { params: idParam },
+  errors: [404, 409],
+  responses: { 200: { description: 'The run with its longer list', content: jsonContent(inventorySchema) } },
+});
+
 const cancel = defineRoute({
   method: 'post',
   path: '/inventories/{id}/cancel',
@@ -285,6 +298,10 @@ export function createInventoryRoutes(inventories: InventoryService) {
       const { id, itemId } = c.req.valid('param');
       const { note } = c.req.valid('json');
       return c.json(toInventoryRowDto(await inventories.setNote(c.get('actor'), id, itemId, note)), 200);
+    })
+    .openapi(addItems, async (c) => {
+      const row = await inventories.addItems(c.get('actor'), c.req.valid('param').id);
+      return c.json(toInventoryDto(row), 200);
     })
     .openapi(cancel, async (c) => {
       const row = await inventories.cancel(c.get('actor'), c.req.valid('param').id, c.req.valid('json').version);

@@ -295,6 +295,13 @@
       "when": 1797272391591,
       "tag": "0041_service_provider_drop_contact_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797887500057,
+      "tag": "0042_inventory_add_items",
+      "breakpoints": true
     }
   ]
 }

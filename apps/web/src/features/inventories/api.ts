@@ -77,6 +77,10 @@ export const finishInventory = (id: string, version: number) =>
 export const reopenInventory = (id: string, version: number) =>
   unwrap(api.api.v1.inventories[':id'].reopen.$post({ param: { id }, json: { version } }));
 
+/** Puts the items added since the start on the list of a run in progress, unchecked (`addableCount`). */
+export const addInventoryItems = (id: string) =>
+  unwrap(api.api.v1.inventories[':id']['add-items'].$post({ param: { id } }));
+
 export const archiveInventory = (id: string, version: number) =>
   unwrap(api.api.v1.inventories[':id'].archive.$post({ param: { id }, json: { version } }));
 

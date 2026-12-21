@@ -120,6 +120,12 @@ export const inventorySchema = z.object({
   history: z.array(inventoryEventSchema),
   /** In path order (Czech collation), a location before the ones below it. */
   locations: z.array(inventoryLocationSchema),
+  /**
+   * Items a start now would put on the list that the run does not have: created or moved into the
+   * subtree, or given an external ID of the scope, since the start (SPEC §9.3 rule 20).
+   * `POST /inventories/{id}/add-items` puts them on it. 0 for an ended run.
+   */
+  addableCount: count,
 });
 export type InventoryDto = z.infer<typeof inventorySchema>;
 

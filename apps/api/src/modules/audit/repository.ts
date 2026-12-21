@@ -18,7 +18,8 @@ export type AuditAction =
   | 'reopen'
   | 'mark_missing'
   | 'unmark_missing'
-  | 'note';
+  | 'note'
+  | 'add_items';
 export type AuditEntityType =
   | 'location'
   | 'location_type'

@@ -1668,6 +1668,104 @@ describe('inventory service', () => {
     });
   });
 
+  describe('add items', () => {
+    it('puts the items created or moved into the subtree since the start on the list, unchecked', async () => {
+      const { store, service, actor, praha, users } = await setup();
+      const { addLocation } = store.itemStore;
+      const patro = await addLocation('Patro', praha.id);
+      const oldRoom = await addLocation('Stará dílna', praha.id);
+      const brno = await addLocation('Centrála Brno');
+      const listed = await store.addItem(praha.id, 'Tiskárna');
+      const run = await service.start(actor('write'), { locationId: praha.id });
+      store.check(run.id, listed.id, users.write.id);
+      const created = await store.addItem(patro.id, 'Projektor');
+      const movedIn = await store.addItem(brno.id, 'Lednice');
+      store.itemStore.state.items.find((i) => i.id === movedIn.id)!.locationId = praha.id;
+      // Not taken: archived, outside the subtree, without a location, in an archived room, or with a row already.
+      const archived = await store.addItem(praha.id, 'Vyřazený stůl');
+      store.itemStore.state.items.find((i) => i.id === archived.id)!.archivedAt = new Date();
+      await store.addItem(brno.id, 'Brněnský stůl');
+      await store.addItem(null, 'Bez lokality');
+      await store.addItem(oldRoom.id, 'Soustruh');
+      store.itemStore.locationStore.state.locations.find((l) => l.id === oldRoom.id)!.archivedAt = new Date();
+      const foundBefore = await store.addItem(praha.id, 'Kávovar');
+      store.addRow(run.id, foundBefore.id, praha.id, { checkedAt: new Date(), checkedBy: users.write.id, method: 'scan' });
+
+      expect((await service.get(actor('read'), run.id)).addableCount).toBe(2);
+      const detail = await service.addItems(actor('write'), run.id);
+
+      expect(detail.addableCount).toBe(0);
+      expect(detail.counts).toMatchObject({ expected: 3, checked: 1, elsewhere: 1 });
+      const added = store.state.rows.filter((r) => r.itemId === created.id || r.itemId === movedIn.id);
+      expect(added).toEqual([
+        expect.objectContaining({ itemId: created.id, kind: 'expected', locationId: patro.id, checkedAt: null, outcome: null }),
+        expect.objectContaining({ itemId: movedIn.id, kind: 'expected', locationId: praha.id, checkedAt: null, outcome: null }),
+      ]);
+      expect(store.state.rows.find((r) => r.itemId === foundBefore.id)).toMatchObject({ kind: 'elsewhere' });
+      expect(store.state.audit.at(-1)).toMatchObject({
+        userId: users.write.id,
+        entityType: 'inventory',
+        entityId: run.id,
+        action: 'add_items',
+        changes: { items: { from: null, to: 2 } },
+      });
+    });
+
+    it('takes only the items with an external ID of the scope, also those that got one since the start', async () => {
+      const { store, service, actor, praha } = await setup();
+      const run = await service.start(actor('write'), { locationId: praha.id, scopeSource: 'Účetnictví' });
+      const numbered = await store.addItem(praha.id, 'Konvektomat');
+      await store.itemStore.repos.items.replaceExternalIds(numbered.id, [{ source: 'účetnictví', value: '73-1' }], 'setup');
+      const electrician = await store.addItem(praha.id, 'Prodlužovačka');
+      await store.itemStore.repos.items.replaceExternalIds(electrician.id, [{ source: 'Revize ILKO', value: 'S 129' }], 'setup');
+
+      expect((await service.get(actor('read'), run.id)).addableCount).toBe(1);
+      await service.addItems(actor('write'), run.id);
+
+      expect(store.state.rows.map((r) => r.itemId)).toEqual([numbered.id]);
+    });
+
+    it('lets an added item be checked, flagged and exported like the rest of the list', async () => {
+      const { store, service, actor, praha } = await setup();
+      const run = await service.start(actor('write'), { locationId: praha.id });
+      const found = await store.addItem(praha.id, 'Projektor');
+      const lost = await store.addItem(praha.id, 'Lednice');
+      const untouched = await store.addItem(praha.id, 'Stůl');
+      await service.addItems(actor('write'), run.id);
+
+      await service.check(actor('write'), run.id, found.id);
+      await service.markMissing(actor('write'), run.id, lost.id);
+
+      const results = Object.fromEntries((await service.exportItems(actor('read'), run.id)).map((r) => [r.itemId, r.result]));
+      expect(results).toEqual({ [found.id]: 'found', [lost.id]: 'missing', [untouched.id]: 'not_checked' });
+    });
+
+    it('adds nothing and records nothing when the list is complete', async () => {
+      const { store, service, actor, praha } = await setup();
+      await store.addItem(praha.id, 'Tiskárna');
+      const run = await service.start(actor('write'), { locationId: praha.id });
+      const auditBefore = store.state.audit.length;
+
+      await expect(service.addItems(actor('write'), run.id)).resolves.toMatchObject({ addableCount: 0 });
+
+      expect(store.state.rows).toHaveLength(1);
+      expect(store.state.audit).toHaveLength(auditBefore);
+    });
+
+    it('refuses readers, an ended run and an unknown run', async () => {
+      const { store, service, users, actor, praha } = await setup();
+      const run = await service.start(actor('write'), { locationId: praha.id });
+      await store.addItem(praha.id, 'Projektor');
+
+      await expectCode(service.addItems(actor('read', users.read), run.id), 'forbidden');
+      await expectCode(service.addItems(actor('write'), '00000000-0000-4000-8000-000000000000'), 'not_found');
+      const ended = await service.finish(actor('write'), run.id, run.version);
+      expect(ended.addableCount).toBe(0);
+      await expectCode(service.addItems(actor('write'), run.id), 'inventory_closed');
+      expect(store.state.rows).toHaveLength(0);
+    });
+  });
+
   describe('get', () => {
     it('throws not_found for an unknown run', async () => {
       const { service, actor } = await setup();
