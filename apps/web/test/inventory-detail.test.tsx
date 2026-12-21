@@ -442,6 +442,73 @@ describe('inventory run overview', () => {
       expect(screen.queryByRole('menuitem')).not.toBeInTheDocument();
     });
 
+    it('offers the items added since the start, says how many, and puts them on the list after a question', async () => {
+      let added = false;
+      const counts = { expected: 10, checked: 7, elsewhere: 0, new: 0, missing: 0 };
+      const calls = stubApi({
+        'GET /api/v1/me': () => jsonResponse(me),
+        [`GET /api/v1/inventories/${id}`]: () =>
+          jsonResponse(
+            added
+              ? inventory({ id, version: 3, counts: { ...counts, expected: 13 }, addableCount: 0 })
+              : inventory({ id, version: 3, counts, addableCount: 3 }),
+          ),
+        [`POST /api/v1/inventories/${id}/add-items`]: () => {
+          added = true;
+          return jsonResponse(inventory({ id, version: 3, counts: { ...counts, expected: 13 }, addableCount: 0 }));
+        },
+      });
+      renderApp(`/inventories/${id}`);
+
+      await choose('Doplnit nové položky (3)');
+      const dialog = await screen.findByRole('alertdialog');
+      expect(within(dialog).getByText('Doplnit nové položky?')).toBeInTheDocument();
+      expect(within(dialog).getByText(/^Do inventury se doplní 3 položky, které v jejím seznamu chybí/)).toBeInTheDocument();
+      expect(within(dialog).getByText(/Budou nezkontrolované a zkontrolujete je jako ostatní\./)).toBeInTheDocument();
+      expect(calls.some((call) => call.method === 'POST')).toBe(false);
+
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Doplnit položky' }));
+
+      expect(await screen.findByText('Položky doplněny do inventury')).toBeInTheDocument();
+      expect(await screen.findByText('Zkontrolováno 54 % položek (7/13)')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Doplnit nové položky/ })).not.toBeInTheDocument();
+      expect(calls.filter((call) => call.method === 'POST').map((call) => call.url)).toEqual([
+        expect.stringMatching(new RegExp(`/inventories/${id}/add-items$`)),
+      ]);
+      // Finish and cancel are still there.
+      expect(offered()).toEqual(['Dokončit inventuru', 'Zrušit inventuru']);
+    });
+
+    it('names one item in the question', async () => {
+      signedIn(() => jsonResponse(inventory({ id, addableCount: 1 })));
+      renderApp(`/inventories/${id}`);
+      await choose('Doplnit nové položky (1)');
+      expect(
+        within(await screen.findByRole('alertdialog')).getByText(/^Do inventury se doplní jedna položka, která v jejím seznamu chybí/),
+      ).toBeInTheDocument();
+    });
+
+    it('does not offer it when the list is complete', async () => {
+      signedIn(() => jsonResponse(inventory({ id, addableCount: 0 })));
+      renderApp(`/inventories/${id}`);
+      await screen.findByRole('button', { name: 'Dokončit inventuru' });
+      expect(screen.queryByRole('button', { name: /Doplnit nové položky/ })).not.toBeInTheDocument();
+    });
+
+    it('does not offer it to readers', async () => {
+      signedIn(() => jsonResponse(inventory({ id, addableCount: 2 })), 'read');
+      renderApp(`/inventories/${id}`);
+      await screen.findByRole('heading', { level: 1 });
+      expect(screen.queryByRole('button', { name: /Doplnit nové položky/ })).not.toBeInTheDocument();
+    });
+
+    it('does not offer it on an ended run', async () => {
+      signedIn(() => jsonResponse(inventory({ id, status: 'finished', ...ended, addableCount: 2 })));
+      renderApp(`/inventories/${id}`);
+      await screen.findByRole('button', { name: 'Znovu otevřít inventuru' });
+      expect(screen.queryByRole('button', { name: /Doplnit nové položky/ })).not.toBeInTheDocument();
+    });
+
     it('asks first, then cancels with the current version and shows the run cancelled (phone)', async () => {
       let cancelled = false;
       const calls = stubApi({

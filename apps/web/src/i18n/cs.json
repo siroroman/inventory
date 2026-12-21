@@ -611,6 +611,7 @@
       "missing": "Chybí"
     },
     "actions": {
+      "addItems": "Doplnit nové položky ({{count}})",
       "finish": "Dokončit inventuru",
       "cancel": "Zrušit inventuru",
       "reopen": "Znovu otevřít inventuru",
@@ -655,6 +656,7 @@
       "done": "CSV staženo"
     },
     "toast": {
+      "addItems": "Položky doplněny do inventury",
       "finish": "Inventura dokončena",
       "cancel": "Inventura zrušena",
       "reopen": "Inventura znovu otevřena",
@@ -706,6 +708,14 @@
       "counter": "{{count}} / {{max}}",
       "save": "Uložit",
       "remove": "Smazat poznámku"
+    },
+    "addItems": {
+      "title": "Doplnit nové položky?",
+      "hint_one": "Do inventury se doplní jedna položka, která v jejím seznamu chybí: přibyla do evidence, byla sem přesunuta nebo dostala ID až po zahájení inventury. Bude nezkontrolovaná a zkontrolujete ji jako ostatní.",
+      "hint_few": "Do inventury se doplní {{count}} položky, které v jejím seznamu chybí: přibyly do evidence, byly sem přesunuty nebo dostaly ID až po zahájení inventury. Budou nezkontrolované a zkontrolujete je jako ostatní.",
+      "hint_many": "Do inventury se doplní {{count}} položky, které v jejím seznamu chybí: přibyly do evidence, byly sem přesunuty nebo dostaly ID až po zahájení inventury. Budou nezkontrolované a zkontrolujete je jako ostatní.",
+      "hint_other": "Do inventury se doplní {{count}} položek, které v jejím seznamu chybí: přibyly do evidence, byly sem přesunuty nebo dostaly ID až po zahájení inventury. Budou nezkontrolované a zkontrolujete je jako ostatní.",
+      "confirm": "Doplnit položky"
     },
     "finish": {
       "title": "Dokončit inventuru?",
