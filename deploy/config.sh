@@ -28,6 +28,11 @@ IMAGE_BASE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${REPO}/app"
 SECRET_DATABASE_URL=database-url
 SECRET_MIGRATION_URL=migration-database-url
 SECRET_AUTH=better-auth-secret
+SECRET_GOOGLE=google-client-secret  # setup-google.sh
+
+# Google sign-in (deploy/README.md, "Google sign-in"). The OAuth client ID is public (it is in every
+# sign-in link); empty = Google sign-in off. Set it only once setup-google.sh has stored the secret.
+GOOGLE_CLIENT_ID=""
 
 # Local port of the Cloud SQL Auth Proxy (5432 is the local dev database); PROXY_PORT=... overrides it.
 PROXY_PORT="${PROXY_PORT:-5433}"

@@ -14,6 +14,14 @@ shift
 project_number="${PROJECT_NUMBER:-$(gcloud projects describe "$PROJECT_ID" --format='value(projectNumber)')}"
 app_url="https://${SERVICE}-${project_number}.${REGION}.run.app"
 
+# Google sign-in only once deploy/config.sh has the client ID (and setup-google.sh the secret).
+secrets="DATABASE_URL=${SECRET_DATABASE_URL}:latest,BETTER_AUTH_SECRET=${SECRET_AUTH}:latest"
+env_vars="BETTER_AUTH_URL=${app_url},STORAGE_BUCKET=${BUCKET}"
+if [[ -n "${GOOGLE_CLIENT_ID:-}" ]]; then
+  secrets+=",GOOGLE_CLIENT_SECRET=${SECRET_GOOGLE}:latest"
+  env_vars+=",GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID}"
+fi
+
 printf '\n==> Migrating\n'
 gcloud run jobs deploy "$MIGRATE_JOB" --project="$PROJECT_ID" --region="$REGION" \
   --image="$image" --service-account="$MIGRATE_SA" \
@@ -27,8 +35,8 @@ printf '\n==> Deploying %s\n' "$app_url"
 gcloud run deploy "$SERVICE" --project="$PROJECT_ID" --region="$REGION" \
   --image="$image" --service-account="$RUN_SA" \
   --add-cloudsql-instances="$SQL_CONNECTION" \
-  --set-secrets="DATABASE_URL=${SECRET_DATABASE_URL}:latest,BETTER_AUTH_SECRET=${SECRET_AUTH}:latest" \
-  --set-env-vars="BETTER_AUTH_URL=${app_url},STORAGE_BUCKET=${BUCKET}" \
+  --set-secrets="$secrets" \
+  --set-env-vars="$env_vars" \
   --min-instances=1 --max-instances=2 --memory=512Mi --cpu=1 \
   "$@"
 
