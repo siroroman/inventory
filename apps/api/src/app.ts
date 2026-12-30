@@ -31,7 +31,7 @@ const MAX_BODY_BYTES = 1024 * 1024;
  * default, including paths that do not exist, so a new route cannot be left open by accident.
  * The OpenAPI description is not public: it maps every endpoint, the admin ones included.
  */
-export const publicPaths: ReadonlySet<string> = new Set(['/api/v1/health']);
+export const publicPaths: ReadonlySet<string> = new Set(['/api/v1/health', '/api/v1/sign-in-options']);
 
 export type AppDeps = {
   auth: Auth;
@@ -69,7 +69,7 @@ export function createApp({ auth, baseUrl, isProduction, log, services, staticRo
 
   // Chained, so `AppType` keeps every route for the typed client.
   const routes = app
-    .route('/api/v1', createSystemRoutes())
+    .route('/api/v1', createSystemRoutes({ google: Boolean(auth.options.socialProviders?.google) }))
     .route('/api/v1', createLocationRoutes(services))
     .route('/api/v1', createLocationTypeRoutes(services.locationTypes))
     .route('/api/v1', createItemRoutes(services))

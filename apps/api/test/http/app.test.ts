@@ -14,6 +14,17 @@ describe('GET /api/v1/health', () => {
   });
 });
 
+describe('GET /api/v1/sign-in-options', () => {
+  it('answers without authentication whether Google sign-in is configured', async () => {
+    const off = await setup().app.request('/api/v1/sign-in-options');
+    expect(off.status).toBe(200);
+    expect(await off.json()).toEqual({ google: false });
+
+    const { app } = createTestApp(db().app, { google: { clientId: 'id', clientSecret: 'secret' } });
+    expect(await (await app.request('/api/v1/sign-in-options')).json()).toEqual({ google: true });
+  });
+});
+
 describe('request id and access log', () => {
   it('returns a request id and logs one line per request', async () => {
     const { app, logs } = setup();
