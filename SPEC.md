@@ -76,8 +76,8 @@ From the user menu (avatar with initials, top right) you can also reach: Users (
 ### 3.1 Login
 
 - app icon (clipboard with a check mark) and the name "Správa majetku"; on desktop also a short tagline: "Přehled o lokalitách, vybavení a servisních dodavatelích na jednom místě."
-- Fields Email and Password, "Přihlásit se" button, an "nebo" divider, "Přihlásit se přes Google", a "Zapomenuté heslo?" link.
-- Errors: "Nesprávný e-mail nebo heslo." and "Tento účet nemá do aplikace přístup. Obraťte se na správce."
+- With Google sign-in configured (*Decided* 2026-12-30): "Použijte svůj firemní účet Google.", the "Přihlásit se přes Google" button first, an "nebo" divider, and a "Přihlásit se e-mailem a heslem" link that opens the Email / Password form (kept for the test accounts). Without Google, the form alone. No "Zapomenuté heslo?": there are no password emails.
+- Errors: "Nesprávný e-mail nebo heslo.", "Tento účet nemá do aplikace přístup. Obraťte se na správce." and, when Google sign-in comes back with an error, "Tento účet Google nemá do aplikace přístup. Obraťte se na správce." (no user for that address, or a deactivated one) or "Přihlášení přes Google se nepovedlo. Zkuste to znovu."; cancelling at Google shows nothing.
 - After login, return to the originally requested URL.
 
 ### 3.2 Home — Locations, Items, Maintenance, Suppliers, Inventory and Labels tabs
