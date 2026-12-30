@@ -72,6 +72,55 @@
     "write": "Editor",
     "admin": "Správce"
   },
+  "users": {
+    "title": "Uživatelé",
+    "count_one": "{{count}} uživatel",
+    "count_few": "{{count}} uživatelé",
+    "count_many": "{{count}} uživatele",
+    "count_other": "{{count}} uživatelů",
+    "pendingCount_one": "{{count}} čeká na první přihlášení",
+    "pendingCount_few": "{{count}} čekají na první přihlášení",
+    "pendingCount_many": "{{count}} čeká na první přihlášení",
+    "pendingCount_other": "{{count}} čeká na první přihlášení",
+    "me": "Vy",
+    "role": "Role",
+    "roleHint": {
+      "read": "Vidí vše, nic nemění.",
+      "write": "Zakládá a upravuje lokality, položky, servis, dodavatele a dělá inventury.",
+      "admin": "Navíc spravuje uživatele a typy lokalit."
+    },
+    "status": {
+      "active": "Aktivní",
+      "pending": "Čeká na první přihlášení",
+      "inactive": "Deaktivován"
+    },
+    "actionsFor": "Akce pro uživatele {{name}}",
+    "deactivate": "Deaktivovat",
+    "activate": "Aktivovat",
+    "remove": "Odebrat",
+    "adminsOnly": "Uživatele spravuje jen správce.",
+    "googleHint": "Uživatelé se přihlašují svým firemním účtem Google. Kdo odejde, toho deaktivujte: jeho záznamy a historie zůstanou.",
+    "add": {
+      "open": "Přidat uživatele",
+      "title": "Přidat uživatele",
+      "hint": "Zadejte firemní e-mail. Uživatel se pak přihlásí svým účtem Google, heslo nepotřebuje.",
+      "email": "E-mail",
+      "name": "Jméno",
+      "submit": "Přidat",
+      "emailInvalid": "Zadejte platný e-mail.",
+      "nameRequired": "Zadejte jméno.",
+      "doneTitle": "Uživatel přidán",
+      "doneHint": "{{name}} se přihlásí tlačítkem „Přihlásit se přes Google“ tímto účtem. Dejte mu nebo jí vědět."
+    },
+    "confirm": {
+      "deactivateTitle": "Deaktivovat uživatele {{name}}?",
+      "deactivateHint": "Uživatel bude okamžitě odhlášen na všech zařízeních a nepřihlásí se, dokud ho znovu neaktivujete. Jeho záznamy a historie zůstanou.",
+      "deactivate": "Deaktivovat",
+      "removeTitle": "Odebrat uživatele {{name}}?",
+      "removeHint": "Uživatel se ještě nikdy nepřihlásil. Odebrání je trvalé; e-mail pak můžete přidat znovu.",
+      "remove": "Odebrat"
+    }
+  },
   "home": {
     "title": "Přehled",
     "showArchived": "Zobrazit archivované",
@@ -337,6 +386,7 @@
     "location_outside_inventory": "Tato lokalita do inventury nepatří.",
     "email_taken": "Uživatel s tímto e-mailem už existuje.",
     "last_admin": "Posledního administrátora nelze odebrat ani deaktivovat.",
+    "user_signed_in": "Uživatel se už přihlásil, proto ho nelze odebrat. Deaktivujte ho.",
     "parent_not_found": "Nadřazená lokalita neexistuje.",
     "parent_archived": "Nadřazená lokalita je archivovaná.",
     "location_type_required": "U lokality nejvyšší úrovně je typ povinný.",

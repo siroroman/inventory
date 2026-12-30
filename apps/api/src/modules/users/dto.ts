@@ -9,6 +9,7 @@ export function toUserDto(row: User): UserDto {
     name: row.name,
     role: row.role as UserDto['role'],
     isActive: row.isActive,
+    signedIn: row.signedIn,
     createdAt: row.createdAt.toISOString(),
   };
 }

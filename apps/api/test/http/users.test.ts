@@ -1,7 +1,7 @@
 import { userListSchema, userSchema } from '@inventory/shared';
 import { and, eq } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
-import { auditLog, session, user } from '../../src/db/schema/index.ts';
+import { account, auditLog, session, user } from '../../src/db/schema/index.ts';
 import { createTestApp, insertUserWithPassword, loginAs, signIn } from '../helpers/app.ts';
 import { useTestDb } from '../helpers/db.ts';
 import { insertUser } from '../helpers/factories.ts';
@@ -12,13 +12,13 @@ const db = useTestDb();
 const MISSING = '0b7f1d4e-7c1a-4d5e-9a3b-2f6c8e1d9a40';
 
 async function setup() {
-  const { app, logs, invitations } = createTestApp(db().app);
+  const { app } = createTestApp(db().app);
   const as = async (role: 'read' | 'write' | 'admin') => {
     const login = await loginAs(app, db().app, role);
     return { ...login, client: api(app, login.headers) };
   };
   const admin = await as('admin');
-  return { app, logs, invitations, admin: admin.client, adminUser: admin.user, as, anonymous: api(app) };
+  return { app, admin: admin.client, adminUser: admin.user, as, anonymous: api(app) };
 }
 
 const auditOf = (id: string) =>
@@ -42,8 +42,8 @@ describe('GET /users', () => {
   it('returns only what the admin screens need', async () => {
     const { admin, adminUser } = await setup();
     const body = await expectJson(await admin.get('/users'), 200, userListSchema);
-    expect(Object.keys(body.items[0]!).sort()).toEqual(['createdAt', 'email', 'id', 'isActive', 'name', 'role']);
-    expect(body.items[0]).toMatchObject({ id: adminUser.id, email: adminUser.email, role: 'admin', isActive: true });
+    expect(Object.keys(body.items[0]!).sort()).toEqual(['createdAt', 'email', 'id', 'isActive', 'name', 'role', 'signedIn']);
+    expect(body.items[0]).toMatchObject({ id: adminUser.id, email: adminUser.email, role: 'admin', isActive: true, signedIn: true });
   });
 
   it('is 401 without a session and 403 for read and write', async () => {
@@ -56,16 +56,15 @@ describe('GET /users', () => {
 });
 
 describe('POST /users', () => {
-  it('invites a user with a lower-cased email, sends the invitation and audits it', async () => {
-    const { admin, adminUser, invitations } = await setup();
+  it('adds a user with a lower-cased email, not signed in yet, and audits it', async () => {
+    const { admin, adminUser } = await setup();
     const body = await expectJson(
       await admin.post('/users', { email: '  Jana@Example.test ', name: ' Jana Nováková ', role: 'write' }),
       201,
       userSchema,
     );
 
-    expect(body).toMatchObject({ email: 'jana@example.test', name: 'Jana Nováková', role: 'write', isActive: true });
-    expect(invitations.sent).toEqual([{ email: 'jana@example.test', name: 'Jana Nováková', role: 'write' }]);
+    expect(body).toMatchObject({ email: 'jana@example.test', name: 'Jana Nováková', role: 'write', isActive: true, signedIn: false });
     expect((await expectJson(await admin.get('/users'), 200, userListSchema)).items.map((u) => u.id)).toContain(body.id);
     const entries = await auditOf(body.id);
     expect(entries).toHaveLength(1);
@@ -80,18 +79,18 @@ describe('POST /users', () => {
     });
   });
 
-  it('answers 409 for an email that already has an account, in any case, and sends nothing', async () => {
-    const { admin, adminUser, invitations } = await setup();
+  it('answers 409 for an email that already has a user, in any case, and adds nobody', async () => {
+    const { admin, adminUser } = await setup();
     await expectProblem(
       await admin.post('/users', { email: adminUser.email.toUpperCase(), name: 'Dvojník', role: 'read' }),
       409,
       'email_taken',
     );
-    expect(invitations.sent).toEqual([]);
+    expect(await db().app.select().from(user)).toHaveLength(1);
   });
 
-  it('answers 400 for a bad email, name, role or an unknown field, and sends nothing', async () => {
-    const { admin, invitations } = await setup();
+  it('answers 400 for a bad email, name, role or an unknown field, and adds nobody', async () => {
+    const { admin } = await setup();
     const valid = { email: 'jana@example.test', name: 'Jana', role: 'read' };
     for (const bad of [
       { ...valid, email: 'not-an-email' },
@@ -104,28 +103,65 @@ describe('POST /users', () => {
     ]) {
       await expectProblem(await admin.post('/users', bad), 400, 'validation_error');
     }
-    expect(invitations.sent).toEqual([]);
+    expect(await db().app.select().from(user)).toHaveLength(1);
   });
 
-  it('is 401 without a session and 403 for read and write, inviting nobody', async () => {
-    const { anonymous, as, invitations } = await setup();
+  it('is 401 without a session and 403 for read and write, adding nobody', async () => {
+    const { anonymous, as } = await setup();
     const body = { email: 'jana@example.test', name: 'Jana', role: 'admin' };
     await expectProblem(await anonymous.post('/users', body), 401, 'unauthenticated');
     for (const role of ['read', 'write'] as const) {
       await expectProblem(await (await as(role)).client.post('/users', body), 403, 'forbidden');
     }
-    expect(invitations.sent).toEqual([]);
     expect(await db().app.select().from(user).where(eq(user.email, body.email))).toEqual([]);
   });
 
-  it('answers 500 without leaking details when the invitation fails, and audits nothing', async () => {
-    const { admin, invitations, logs } = await setup();
-    invitations.fail();
-    const res = await admin.post('/users', { email: 'jana@example.test', name: 'Jana', role: 'read' });
-    const problem = await expectProblem(res, 500, 'internal_error');
-    expect(JSON.stringify(problem)).not.toContain('provider');
-    expect(logs.some((entry) => entry.message === 'unhandled error')).toBe(true);
-    expect(await db().app.select().from(auditLog).where(eq(auditLog.entityType, 'user'))).toEqual([]);
+  it('adds a user who cannot sign in with a password: they have none until Google links an account', async () => {
+    const { app, admin } = await setup();
+    const body = await expectJson(await admin.post('/users', { email: 'jana@example.test', name: 'Jana', role: 'read' }), 201, userSchema);
+    expect(await db().app.select().from(account).where(eq(account.userId, body.id))).toEqual([]);
+    expect((await signIn(app, 'jana@example.test')).status).not.toBe(200);
+  });
+});
+
+describe('DELETE /users/{id}', () => {
+  it('removes a user who never signed in and audits it', async () => {
+    const { admin, adminUser } = await setup();
+    const added = await expectJson(await admin.post('/users', { email: 'jana@example.test', name: 'Jana', role: 'write' }), 201, userSchema);
+
+    const res = await admin.delete(`/users/${added.id}`);
+    expect(res.status).toBe(204);
+    expect(await db().app.select().from(user).where(eq(user.id, added.id))).toEqual([]);
+    expect((await auditOf(added.id)).map((e) => [e.userId, e.action])).toEqual([
+      [adminUser.id, 'create'],
+      [adminUser.id, 'delete'],
+    ]);
+    // The address is free again.
+    await expectJson(await admin.post('/users', { email: 'jana@example.test', name: 'Jana', role: 'read' }), 201, userSchema);
+  });
+
+  it('answers 409 for a user who has signed in, who stays', async () => {
+    const { admin, as } = await setup();
+    const jana = await as('write');
+    await expectProblem(await admin.delete(`/users/${jana.user.id}`), 409, 'user_signed_in');
+    expect(await db().app.select().from(user).where(eq(user.id, jana.user.id))).toHaveLength(1);
+  });
+
+  it('answers 403 for yourself, 404 for an unknown user and 400 for a malformed id', async () => {
+    const { admin, adminUser } = await setup();
+    await expectProblem(await admin.delete(`/users/${adminUser.id}`), 403, 'cannot_modify_self');
+    await expectProblem(await admin.delete(`/users/${MISSING}`), 404, 'not_found');
+    await expectProblem(await admin.delete('/users/not-a-uuid'), 400, 'validation_error');
+  });
+
+  it('is 401 without a session and 403 for read and write, removing nobody', async () => {
+    const { anonymous, as } = await setup();
+    const pending = await insertUser(db().app, { role: 'read' });
+    await expectProblem(await anonymous.delete(`/users/${pending.id}`), 401, 'unauthenticated');
+    for (const role of ['read', 'write'] as const) {
+      await expectProblem(await (await as(role)).client.delete(`/users/${pending.id}`), 403, 'forbidden');
+    }
+    expect(await db().app.select().from(user).where(eq(user.id, pending.id))).toHaveLength(1);
   });
 });
 

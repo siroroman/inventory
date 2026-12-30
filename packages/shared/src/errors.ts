@@ -43,6 +43,7 @@ export const domainErrorCodes = [
   'email_taken',
   'cannot_modify_self',
   'last_admin',
+  'user_signed_in',
 ] as const;
 
 /** Raised by the HTTP layer itself, before or around a service call. */

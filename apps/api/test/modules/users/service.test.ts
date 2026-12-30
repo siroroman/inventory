@@ -28,12 +28,13 @@ describe('user service', () => {
       for (const role of ['read', 'write'] as const) {
         const actor: Actor = { id: randomUUID(), role };
         await expectCode(service.list(actor), 'forbidden');
-        await expectCode(service.invite(actor, { email: 'x@example.test', name: 'X', role: 'read' }), 'forbidden');
+        await expectCode(service.create(actor, { email: 'x@example.test', name: 'X', role: 'read' }), 'forbidden');
+        await expectCode(service.remove(actor, target.id), 'forbidden');
         await expectCode(service.changeRole(actor, target.id, 'admin'), 'forbidden');
         await expectCode(service.setActive(actor, target.id, false), 'forbidden');
       }
 
-      expect(store.sent).toEqual([]);
+      expect(store.state.users).toHaveLength(2);
       expect(store.state.users.find((u) => u.id === target.id)).toMatchObject({ role: 'write', isActive: true });
       expect(store.state.audit).toHaveLength(auditBefore);
     });
@@ -46,13 +47,13 @@ describe('user service', () => {
     });
   });
 
-  describe('invite', () => {
-    it('creates the account through the invitation port and audits it', async () => {
+  describe('create', () => {
+    it('adds a user who has not signed in yet and audits it', async () => {
       const { store, service, adminActor } = setup();
-      const created = await service.invite(adminActor, { email: 'jana@example.test', name: 'Jana Nováková', role: 'write' });
+      const created = await service.create(adminActor, { email: 'jana@example.test', name: 'Jana Nováková', role: 'write' });
 
-      expect(created).toMatchObject({ email: 'jana@example.test', role: 'write', isActive: true });
-      expect(store.sent).toEqual([{ email: 'jana@example.test', name: 'Jana Nováková', role: 'write' }]);
+      expect(created).toMatchObject({ email: 'jana@example.test', name: 'Jana Nováková', role: 'write', isActive: true, signedIn: false });
+      expect(store.state.users.map((u) => u.email)).toContain('jana@example.test');
       expect(store.state.audit).toEqual([
         expect.objectContaining({
           userId: adminActor.id,
@@ -68,19 +69,21 @@ describe('user service', () => {
       ]);
     });
 
-    it('rejects an email that already has an account, in any case, without sending anything', async () => {
+    it('rejects an email that already has a user, in any case, and adds nobody', async () => {
       const { store, service, adminActor } = setup();
       store.addUser('Jana Nováková', 'read', { email: 'jana@example.test' });
-      await expectCode(service.invite(adminActor, { email: 'JANA@Example.test', name: 'Jiná Jana', role: 'read' }), 'email_taken');
-      expect(store.sent).toEqual([]);
+      await expectCode(service.create(adminActor, { email: 'JANA@Example.test', name: 'Jiná Jana', role: 'read' }), 'email_taken');
       expect(store.state.users).toHaveLength(2);
+      expect(store.state.audit).toEqual([]);
     });
 
-    it('audits nothing when the invitation fails', async () => {
+    it('adds nobody when the audit fails', async () => {
       const { store, service, adminActor } = setup();
-      store.inviteState.fail = true;
-      await expect(service.invite(adminActor, { email: 'jana@example.test', name: 'Jana', role: 'read' })).rejects.toThrow('email provider unavailable');
-      expect(store.state.audit).toEqual([]);
+      store.repos.audit.record = async () => {
+        throw new Error('database error');
+      };
+      await expect(service.create(adminActor, { email: 'jana@example.test', name: 'Jana', role: 'read' })).rejects.toThrow('database error');
+      expect(store.state.users.map((u) => u.email)).not.toContain('jana@example.test');
     });
   });
 
@@ -205,6 +208,43 @@ describe('user service', () => {
     it('reports an unknown user as not found', async () => {
       const { service, adminActor } = setup();
       await expectCode(service.setActive(adminActor, randomUUID(), false), 'not_found');
+    });
+  });
+
+  describe('remove', () => {
+    it('removes a user who never signed in and audits it', async () => {
+      const { store, service, adminActor } = setup();
+      const added = await service.create(adminActor, { email: 'jana@example.test', name: 'Jana Nováková', role: 'write' });
+
+      await service.remove(adminActor, added.id);
+
+      expect(store.state.users.map((u) => u.id)).not.toContain(added.id);
+      expect(store.state.audit.at(-1)).toMatchObject({
+        userId: adminActor.id,
+        entityType: 'user',
+        entityId: added.id,
+        action: 'delete',
+        changes: {
+          email: { from: 'jana@example.test', to: null },
+          name: { from: 'Jana Nováková', to: null },
+          role: { from: 'write', to: null },
+        },
+      });
+    });
+
+    it('keeps a user who has signed in: they are deactivated instead', async () => {
+      const { store, service, adminActor } = setup();
+      const jana = store.addUser('Jana Nováková', 'write');
+      await expectCode(service.remove(adminActor, jana.id), 'user_signed_in');
+      expect(store.state.users.map((u) => u.id)).toContain(jana.id);
+      expect(store.state.audit).toEqual([]);
+    });
+
+    it('does not remove yourself and reports an unknown user as not found', async () => {
+      const { store, service, admin, adminActor } = setup();
+      await expectCode(service.remove(adminActor, admin.id), 'cannot_modify_self');
+      await expectCode(service.remove(adminActor, randomUUID()), 'not_found');
+      expect(store.state.users).toHaveLength(1);
     });
   });
 });

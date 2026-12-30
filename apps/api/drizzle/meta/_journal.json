@@ -302,6 +302,13 @@
       "when": 1797887500057,
       "tag": "0042_inventory_add_items",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798665109694,
+      "tag": "0043_delete_never_signed_in_user",
+      "breakpoints": true
     }
   ]
 }

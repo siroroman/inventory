@@ -4,7 +4,6 @@ import { createAuth } from './auth/auth.ts';
 import { parseConfig } from './config.ts';
 import { createDb } from './db/client.ts';
 import { jsonLogger as log } from './http/logger.ts';
-import type { UserInvites } from './modules/users/service.ts';
 import { createServices } from './services.ts';
 import { createCloudStorage, openBucket } from './storage/cloud-storage.ts';
 import type { ObjectStorage } from './storage/storage.ts';
@@ -45,15 +44,12 @@ if (config.storage) {
   }
   storage = createCloudStorage(bucket);
 }
-// Likewise the invitation adapter (Better Auth account plus email): inviting fails with a logged 500
-// until it exists. Listing, role changes and deactivation do not need it.
-const invites: UserInvites = { invite: () => Promise.reject(new Error('User invitations are not configured')) };
 const app = createApp({
   auth,
   baseUrl: config.auth.baseUrl,
   isProduction: config.isProduction,
   log,
-  services: createServices({ db, storage, invites }),
+  services: createServices({ db, storage }),
   staticRoot: config.staticDir,
 });
 
