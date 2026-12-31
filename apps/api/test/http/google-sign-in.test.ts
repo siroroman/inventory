@@ -1,8 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { userSchema } from '@inventory/shared';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { account, session } from '../../src/db/schema/index.ts';
-import { BASE_URL, createTestApp, loginAs } from '../helpers/app.ts';
+import { BASE_URL, createTestApp, insertUserWithPassword, loginAs, signIn } from '../helpers/app.ts';
 import { useTestDb } from '../helpers/db.ts';
 import { api, expectJson } from '../helpers/http.ts';
 
@@ -49,6 +50,19 @@ describe('signing in with Google', () => {
     expect(res.headers.get('location')).toBe('/items');
     expect(await db().app.select().from(account).where(eq(account.userId, added.id))).toHaveLength(1);
     expect(await db().app.select().from(session).where(eq(session.userId, added.id))).toHaveLength(1);
+  });
+
+  it('lets in an account from before Google sign-in, once migration 0044 has run', async () => {
+    const { app } = createTestApp(db().app, { google });
+    const old = await insertUserWithPassword(db().app, { email: 'stara@example.test', role: 'admin', emailVerified: false });
+    expect((await signInWithGoogle(app, old.email)).headers.get('location')).toBe('/login?error=account_not_linked');
+
+    await db().app.execute(sql.raw(readFileSync(new URL('../../drizzle/0044_verify_existing_emails.sql', import.meta.url), 'utf8')));
+
+    expect((await signInWithGoogle(app, old.email)).headers.get('location')).toBe('/items');
+    expect((await db().app.select().from(session).where(eq(session.userId, old.id))).length).toBeGreaterThan(0);
+    // The password they had still works.
+    expect((await signIn(app, old.email)).status).toBe(200);
   });
 
   it('turns away a Google account nobody added', async () => {
