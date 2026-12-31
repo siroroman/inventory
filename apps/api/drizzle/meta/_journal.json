@@ -309,6 +309,13 @@
       "when": 1798665109694,
       "tag": "0043_delete_never_signed_in_user",
       "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798719450645,
+      "tag": "0044_verify_existing_emails",
+      "breakpoints": true
     }
   ]
 }

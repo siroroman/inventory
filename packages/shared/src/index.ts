@@ -2,6 +2,7 @@ export * from './errors.ts';
 export * from './http.ts';
 export * from './roles.ts';
 export * from './me.ts';
+export * from './sign-in.ts';
 export * from './fields.ts';
 export * from './contacts.ts';
 export * from './location-types.ts';

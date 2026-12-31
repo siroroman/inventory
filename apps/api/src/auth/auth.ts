@@ -52,6 +52,9 @@ export function createAuth({ db, baseUrl, secret, isProduction, google }: AuthDe
       customRules: { '/sign-in/email': SIGN_IN_RATE_LIMIT },
     },
     advanced: {
+      // On everywhere, tests included (Better Auth turns it off under a test runner): a callbackURL
+      // after sign-in (Google) must stay on this origin, so nobody is sent on to another site.
+      disableOriginCheck: false,
       database: { generateId: 'uuid' },
       // The session cookie is HTTP-only and SameSite=Lax always, and Secure in production.
       useSecureCookies: isProduction,

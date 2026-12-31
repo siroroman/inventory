@@ -65,7 +65,16 @@
     "emailInvalid": "Zadejte platný e-mail.",
     "passwordRequired": "Zadejte heslo.",
     "userMenu": "Uživatelské menu",
-    "signOut": "Odhlásit se"
+    "signOut": "Odhlásit se",
+    "or": "nebo",
+    "usePassword": "Přihlásit se e-mailem a heslem",
+    "google": {
+      "submit": "Přihlásit se přes Google",
+      "starting": "Přesměrovávám na Google…",
+      "hint": "Použijte svůj firemní účet Google.",
+      "noAccess": "Tento účet Google nemá do aplikace přístup. Obraťte se na správce.",
+      "failed": "Přihlášení přes Google se nepovedlo. Zkuste to znovu."
+    }
   },
   "roles": {
     "read": "Čtenář",
