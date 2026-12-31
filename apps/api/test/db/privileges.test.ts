@@ -1,6 +1,8 @@
 import { sql } from 'drizzle-orm';
 import { describe, expect, it } from 'vitest';
+import { account, user } from '../../src/db/schema/index.ts';
 import { useTestDb } from '../helpers/db.ts';
+import { insertUser } from '../helpers/factories.ts';
 import { expectPgError, PG } from '../helpers/pg-error.ts';
 
 const READ_WRITE = ['INSERT', 'SELECT', 'UPDATE'];
@@ -79,6 +81,19 @@ describe('app_runtime privileges', () => {
 
   it.each(DELETE_TABLES)('can delete from %s', async (table) => {
     await t().app.execute(sql`DELETE FROM ${sql.identifier(table)} WHERE false`);
+  });
+
+  it('deletes a user only through delete_never_signed_in_user, and only one without an account', async () => {
+    const pending = await insertUser(t().app);
+    const signedIn = await insertUser(t().app);
+    await t().app.insert(account).values({ userId: signedIn.id, accountId: 'google-1', providerId: 'google' });
+    const remove = async (id: string) =>
+      (await t().app.execute<{ deleted: boolean }>(sql`SELECT delete_never_signed_in_user(${id}) AS deleted`)).rows[0]?.deleted;
+
+    expect(await remove(signedIn.id)).toBe(false);
+    expect(await remove(pending.id)).toBe(true);
+    expect(await remove(pending.id)).toBe(false);
+    expect((await t().app.select({ id: user.id }).from(user)).map((u) => u.id)).toEqual([signedIn.id]);
   });
 
   it('cannot rewrite the audit log', async () => {

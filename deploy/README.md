@@ -95,6 +95,32 @@ deploy/deploy.sh     # build (Cloud Build) -> migrate (job) -> deploy (service);
 The URL is `https://inventory-<project number>.europe-west3.run.app`; `BETTER_AUTH_URL` is set
 to it automatically.
 
+## Google sign-in
+
+People sign in with their company Google account (SPEC §2). Off until `GOOGLE_CLIENT_ID` in
+`deploy/config.sh` is set. Once, in the Google Cloud Console of this project:
+
+1. **APIs & Services → OAuth consent screen** (Google Auth Platform → Branding / Audience): app name
+   *Správa majetku*, a support email, audience **Internal** if the project belongs to the company's
+   Google Workspace organization (then only company accounts can sign in at all). Without an
+   organization only External is offered: publish the app (In production), the scopes are only
+   `openid`, `email`, `profile`, which need no verification.
+2. **Credentials → Create credentials → OAuth client ID**, type *Web application*:
+   - Authorized JavaScript origins: `https://inventory-<project number>.europe-west3.run.app`
+   - Authorized redirect URIs: `https://inventory-<project number>.europe-west3.run.app/api/auth/callback/google`
+   Keep the client ID and the client secret.
+3. Store the secret: `deploy/setup-google.sh` (asks for it without echo; needs `gcloud`). Without
+   `gcloud`: Secret Manager → create the secret `google-client-secret` with the client secret as
+   its value, then on that secret grant *Secret Manager Secret Accessor* to
+   `inventory-run@<project>.iam.gserviceaccount.com`.
+4. Put the client ID into `GOOGLE_CLIENT_ID` in `deploy/config.sh` and deploy (commit to `main`).
+
+The login page then shows "Přihlásit se přes Google" first and the email form behind a link. Only
+users an admin added on the Users screen get in; any other Google account sees "Tento účet Google
+nemá do aplikace přístup". For local development, add `http://localhost:5173` and
+`http://localhost:5173/api/auth/callback/google` to the client (or use a second client) and set
+`GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` in `apps/api/.env`.
+
 ## Test users and sample data
 
 `db:seed` fills an empty database with sample data and `admin@`, `write@` and `read@example.test`.

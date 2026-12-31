@@ -14,7 +14,7 @@ import { createPhotoService, photoRepos } from './modules/photos/service.ts';
 import { createRecordDocumentService, recordDocumentRepos } from './modules/service-record-documents/service.ts';
 import { createServiceProviderService, serviceProviderRepos } from './modules/service-providers/service.ts';
 import { createServiceRecordService, serviceRecordRepos } from './modules/service-records/service.ts';
-import { createUserService, type UserInvites, userRepos } from './modules/users/service.ts';
+import { createUserService, userRepos } from './modules/users/service.ts';
 import type { ObjectStorage } from './storage/storage.ts';
 
 /**
@@ -22,7 +22,7 @@ import type { ObjectStorage } from './storage/storage.ts';
  * `createApp`) instead of building services themselves, so tests can build the app against a
  * throwaway database.
  */
-export function createServices({ db, storage, invites }: { db: Db; storage: ObjectStorage; invites: UserInvites }) {
+export function createServices({ db, storage }: { db: Db; storage: ObjectStorage }) {
   return {
     locations: createLocationService({ repos: locationRepos(db), transact: transactor(db, locationRepos) }),
     locationTypes: createLocationTypeService({ repos: locationRepos(db), transact: transactor(db, locationRepos) }),
@@ -55,7 +55,7 @@ export function createServices({ db, storage, invites }: { db: Db; storage: Obje
       storage,
       newId: randomUUID,
     }),
-    users: createUserService({ repos: userRepos(db), transact: transactor(db, userRepos), invites }),
+    users: createUserService({ repos: userRepos(db), transact: transactor(db, userRepos) }),
     audit: createAuditService({ repos: auditRepos(db) }),
   };
 }

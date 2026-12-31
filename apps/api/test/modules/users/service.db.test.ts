@@ -4,13 +4,12 @@ import type { Actor } from '../../../src/auth/roles.ts';
 import { transactor } from '../../../src/db/transaction.ts';
 import { session, user } from '../../../src/db/schema/index.ts';
 import { createUserService, userRepos } from '../../../src/modules/users/service.ts';
-import { createFakeInvites } from '../../fakes/invites.ts';
 import { useTestDb } from '../../helpers/db.ts';
 import { insertUser } from '../../helpers/factories.ts';
+import { insertUserWithPassword } from '../../helpers/app.ts';
 import { expectCode } from '../../helpers/service-errors.ts';
 
-// The rules are unit-tested with fakes; this checks the wiring against a real database. The
-// invitation port stays a fake: the Better Auth adapter does not exist yet.
+// The rules are unit-tested with fakes; this checks the wiring against a real database.
 describe('user service with the database', () => {
   const t = useTestDb();
 
@@ -20,7 +19,6 @@ describe('user service with the database', () => {
     const service = createUserService({
       repos: userRepos(t().app),
       transact: transactor(t().app, userRepos),
-      invites: createFakeInvites(t().app).invites,
     });
     const addSession = (userId: string) =>
       t().app.insert(session).values({ userId, token: randomUUID(), expiresAt: new Date(Date.now() + 3_600_000), updatedAt: new Date() });
@@ -53,12 +51,24 @@ describe('user service with the database', () => {
     expect((await t().app.select().from(user)).find((u) => u.id === actor.id)).toMatchObject({ role: 'admin', isActive: true });
   });
 
-  it('invites a user and audits it', async () => {
+  it('adds a user who has not signed in, removes them, and audits both', async () => {
     const { actor, service, repos } = await setup();
-    const created = await service.invite(actor, { email: 'jana@example.test', name: 'Jana Nováková', role: 'write' });
-    expect(created).toMatchObject({ email: 'jana@example.test', role: 'write' });
+    const created = await service.create(actor, { email: 'jana@example.test', name: 'Jana Nováková', role: 'write' });
+    expect(created).toMatchObject({ email: 'jana@example.test', role: 'write', signedIn: false });
+    expect(await repos.users.findById(created.id)).toMatchObject({ signedIn: false });
+    await expectCode(service.create(actor, { email: 'JANA@example.test', name: 'Jiná', role: 'read' }), 'email_taken');
+
+    await service.remove(actor, created.id);
+    expect(await repos.users.findById(created.id)).toBeUndefined();
     const history = await repos.audit.list({ entityType: 'user', entityId: created.id }, { limit: 10 });
-    expect(history.items.map((e) => e.action)).toEqual(['create']);
-    await expectCode(service.invite(actor, { email: 'JANA@example.test', name: 'Jiná', role: 'read' }), 'email_taken');
+    expect(history.items.map((e) => e.action)).toEqual(['delete', 'create']);
+  });
+
+  it('tells who has signed in and keeps them on remove', async () => {
+    const { actor, service, repos } = await setup();
+    const jana = await insertUserWithPassword(t().app, { role: 'read' });
+    expect((await repos.users.list()).find((u) => u.id === jana.id)).toMatchObject({ signedIn: true });
+    await expectCode(service.remove(actor, jana.id), 'user_signed_in');
+    expect(await repos.users.findById(jana.id)).toMatchObject({ signedIn: true });
   });
 });

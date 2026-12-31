@@ -50,6 +50,7 @@ export const statusByCode: Record<ErrorCode, ProblemStatus> = {
   inventory_in_progress: 409,
   email_taken: 409,
   last_admin: 409,
+  user_signed_in: 409,
   parent_not_found: 422,
   parent_archived: 422,
   location_type_required: 422,

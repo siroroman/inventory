@@ -82,6 +82,7 @@ describe('statusByCode', () => {
       'inventory_in_progress',
       'email_taken',
       'last_admin',
+      'user_signed_in',
     ],
     413: ['payload_too_large'],
     422: [

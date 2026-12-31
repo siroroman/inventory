@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Role } from '../../src/auth/roles.ts';
 import type { AuditEntry } from '../../src/modules/audit/repository.ts';
 import type { User, UserRepository } from '../../src/modules/users/repository.ts';
-import type { InviteInput, UserInvites, UserRepos } from '../../src/modules/users/service.ts';
+import type { UserRepos } from '../../src/modules/users/service.ts';
 import { createFakeAuditRepository } from './audit.ts';
 import { fakeTransact } from './common.ts';
 
@@ -17,6 +17,7 @@ export function createFakeUserStore() {
   const byId = (id: string) => state.users.find((u) => u.id === id);
   const sameEmail = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
+  /** An existing user, signed in before unless `extra` says `signedIn: false`. */
   function addUser(name: string, role: Role = 'read', extra: Partial<User> = {}): User {
     const row: User = {
       id: randomUUID(),
@@ -28,6 +29,7 @@ export function createFakeUserStore() {
       updatedAt: new Date(),
       role,
       isActive: true,
+      signedIn: true,
       ...extra,
     };
     state.users.push(row);
@@ -46,6 +48,9 @@ export function createFakeUserStore() {
     async list() {
       return [...state.users].sort((a, b) => collator.compare(a.name, b.name)).map((u) => ({ ...u }));
     },
+    async create(input) {
+      return addUser(input.name, input.role, { ...input, signedIn: false });
+    },
     async setRole(id, role) {
       const row = byId(id);
       if (row) row.role = role;
@@ -56,20 +61,16 @@ export function createFakeUserStore() {
       if (row) row.isActive = isActive;
       return row && { ...row };
     },
+    async deleteNeverSignedIn(id) {
+      const row = byId(id);
+      if (!row || row.signedIn) return false;
+      state.users.splice(state.users.indexOf(row), 1);
+      return true;
+    },
     async deleteSessions(userId) {
       const ended = state.sessions.filter((s) => s.userId === userId).length;
       state.sessions.splice(0, state.sessions.length, ...state.sessions.filter((s) => s.userId !== userId));
       return ended;
-    },
-  };
-
-  const sent: InviteInput[] = [];
-  const inviteState = { fail: false };
-  const invites: UserInvites = {
-    async invite(input) {
-      if (inviteState.fail) throw new Error('email provider unavailable');
-      sent.push(input);
-      return addUser(input.name, input.role, { email: input.email });
     },
   };
 
@@ -87,11 +88,7 @@ export function createFakeUserStore() {
   return {
     state,
     repos,
-    invites,
     transact: fakeTransact(repos, { snapshot }),
-    /** Invitations "sent" so far, and a switch to make the provider fail. */
-    sent,
-    inviteState,
     addUser,
     addSession: (userId: string) => state.sessions.push({ id: randomUUID(), userId }),
   };

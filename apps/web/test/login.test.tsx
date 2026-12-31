@@ -49,7 +49,7 @@ describe('login screen', () => {
     expect(await screen.findByText('Zadejte e-mail.')).toBeInTheDocument();
     expect(screen.getByText('Zadejte heslo.')).toBeInTheDocument();
     expect(screen.getByLabelText('E-mail')).toHaveAttribute('aria-invalid', 'true');
-    expect(calls.filter((call) => call.url.includes('/sign-in'))).toHaveLength(0);
+    expect(calls.filter((call) => call.url.includes('/api/auth/sign-in'))).toHaveLength(0);
   });
 
   it('rejects an address that is not an e-mail, without sending anything', async () => {
@@ -57,7 +57,7 @@ describe('login screen', () => {
     renderApp('/login');
     await fillAndSubmit('anna');
     expect(await screen.findByText('Zadejte platný e-mail.')).toBeInTheDocument();
-    expect(calls.filter((call) => call.url.includes('/sign-in'))).toHaveLength(0);
+    expect(calls.filter((call) => call.url.includes('/api/auth/sign-in'))).toHaveLength(0);
   });
 
   it('sends the trimmed credentials and goes home', async () => {

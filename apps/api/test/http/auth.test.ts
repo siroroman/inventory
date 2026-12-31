@@ -190,6 +190,31 @@ describe('sign-in', () => {
     const auth = createTestAuth(db().app, { google: { clientId: 'id', clientSecret: 'secret' } });
     expect(auth.options.socialProviders?.google?.disableSignUp).toBe(true);
   });
+
+  it('starts Google sign-in with the callback on this origin and comes back to the SPA', async () => {
+    const { app } = createTestApp(db().app, { google: { clientId: 'client-id', clientSecret: 'secret' } });
+    const res = await app.request('/api/auth/sign-in/social', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: BASE_URL },
+      body: JSON.stringify({ provider: 'google', callbackURL: '/items', errorCallbackURL: '/login' }),
+    });
+    expect(res.status).toBe(200);
+    const { url } = (await res.json()) as { url: string };
+    const google = new URL(url);
+    expect(google.origin).toBe('https://accounts.google.com');
+    expect(google.searchParams.get('client_id')).toBe('client-id');
+    expect(google.searchParams.get('redirect_uri')).toBe(`${BASE_URL}/api/auth/callback/google`);
+  });
+
+  it('refuses to come back to another site after Google sign-in', async () => {
+    const { app } = createTestApp(db().app, { google: { clientId: 'client-id', clientSecret: 'secret' } });
+    const res = await app.request('/api/auth/sign-in/social', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', origin: BASE_URL },
+      body: JSON.stringify({ provider: 'google', callbackURL: 'https://evil.example/' }),
+    });
+    expect(res.status).toBe(403);
+  });
 });
 
 describe('CSRF', () => {

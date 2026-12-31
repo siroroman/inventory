@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useRouter } from '@tanstack/react-router';
-import { ChevronDown, LogOut } from 'lucide-react';
+import { Link, useRouter } from '@tanstack/react-router';
+import { ChevronDown, LogOut, Users } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Avatar } from '@/components/avatar';
 import {
@@ -64,6 +64,14 @@ export function UserMenu({ variant = 'avatar' }: { variant?: 'avatar' | 'sidebar
           <p className="text-sm text-muted-foreground">{t(`roles.${me.role}`)}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {me.role === 'admin' && (
+          <DropdownMenuItem asChild>
+            <Link to="/users">
+              <Users aria-hidden />
+              {t('users.title')}
+            </Link>
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem disabled={signOutMutation.isPending} onSelect={() => signOutMutation.mutate()}>
           <LogOut aria-hidden />
           {t('auth.signOut')}

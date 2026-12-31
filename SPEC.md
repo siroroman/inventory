@@ -49,17 +49,21 @@ Only invited users get access, and each has exactly one role. **Permissions are 
 | Take inventory: start, check, move items, finish, cancel; mark a missing item found (§9) | no | yes | yes |
 | View inventory runs and results, print protocols and labels, export CSV, quick scan (§9) | yes | yes | yes |
 | Manage location types | no | no | yes |
-| Invite users, change roles, deactivate accounts | no | no | yes |
+| Add users, change roles, deactivate accounts, remove an account that never signed in | no | no | yes |
+
+**Accounts** (*Decided* 2026-12-30):
+- One admin level. Admins see every account, add, change the role of, deactivate and reactivate them; nobody changes their own account, and the last active admin cannot be demoted or deactivated.
+- Accounts are never deleted once used: every record, inventory check and audit entry names its author. An account is deactivated instead. Only an account that never signed in (added by mistake) can be removed for good.
+- Per-module permissions (e.g. a user who sees only suppliers and locations, or who is given inventory for a while) are a later step. They only shape what the screens show; protection against the company's own people is not the goal (*Decided* 2026-12-30). Restricting users to some locations is not wanted for now.
 
 ### Login
 
-- Login is handled by **Better Auth** in the Node API: email + password and "Sign in with Google". Accounts and sessions live in the same PostgreSQL database; passwords are stored only as hashes.
+- Login is handled by **Better Auth** in the Node API. **Everyone has a company Google account** (*Decided* 2026-12-30), so "Přihlásit se přes Google" is the way in for people; passwords, password-reset emails and an email provider are not needed. Email + password stays for the seeded test accounts and local development. Accounts and sessions live in the same PostgreSQL database; passwords are stored only as hashes.
 - Username = email.
-- Invitation: an admin enters email, name and role in an "Invite user" dialog. Until the invited person signs in, their status is "Invitation sent · Pending". They receive an email with a link to set a password, or sign in with a Google account using the same address.
-- Self-registration is disabled. An uninvited email is rejected with "This account has no access to the app. Contact your administrator."
+- Adding a user: an admin enters email, name and role in an "Přidat uživatele" dialog. No email is sent: the admin tells the person to sign in with their Google account of that address. Until then the status is "Čeká na první přihlášení". The first Google sign-in with that (Google-verified) address links the Google account to the user.
+- Self-registration is disabled. A Google account with no user is rejected with "Tento účet nemá do aplikace přístup. Obraťte se na správce." This already limits sign-in to the people an admin added, so no domain restriction is required.
 - The session lives in an HTTP-only cookie and is stored in the DB. Deactivating an account deletes its sessions, so deactivation is effective immediately.
-- Forgotten password via a one-time email link. If everyone ends up with a company Google account, passwords and these emails become unnecessary.
-- Optional: restrict Google sign-in to the company domain and enable 2FA for admins.
+- Two-factor authentication is Google's (the company account), not the app's.
 
 ## 3. Screens and behavior
 
@@ -72,8 +76,8 @@ From the user menu (avatar with initials, top right) you can also reach: Users (
 ### 3.1 Login
 
 - app icon (clipboard with a check mark) and the name "Správa majetku"; on desktop also a short tagline: "Přehled o lokalitách, vybavení a servisních dodavatelích na jednom místě."
-- Fields Email and Password, "Přihlásit se" button, an "nebo" divider, "Přihlásit se přes Google", a "Zapomenuté heslo?" link.
-- Errors: "Nesprávný e-mail nebo heslo." and "Tento účet nemá do aplikace přístup. Obraťte se na správce."
+- With Google sign-in configured (*Decided* 2026-12-30): "Použijte svůj firemní účet Google.", the "Přihlásit se přes Google" button first, an "nebo" divider, and a "Přihlásit se e-mailem a heslem" link that opens the Email / Password form (kept for the test accounts). Without Google, the form alone. No "Zapomenuté heslo?": there are no password emails.
+- Errors: "Nesprávný e-mail nebo heslo.", "Tento účet nemá do aplikace přístup. Obraťte se na správce." and, when Google sign-in comes back with an error, "Tento účet Google nemá do aplikace přístup. Obraťte se na správce." (no user for that address, or a deactivated one) or "Přihlášení přes Google se nepovedlo. Zkuste to znovu."; cancelling at Google shows nothing.
 - After login, return to the originally requested URL.
 
 ### 3.2 Home — Locations, Items, Maintenance, Suppliers, Inventory and Labels tabs
@@ -155,9 +159,11 @@ Item (link), Date, Title, Service performed by, Responsible person, Description 
 
 ### 3.8 Users (Admin)
 
-- List with initials, name, email, role; a not-yet-signed-in invitee shows "Invitation sent · Pending".
-- "Invite user" dialog: Email, Name, Role (Read, Write, Admin), Cancel / Send invitation.
-- Role change and deactivation are not yet in the design — suggested: a menu on the user's row.
+Route `/users`, reached from the user menu ("Uživatelé", admins only; anyone else who opens the URL sees a "no access" state).
+
+- A list (one row per user; on a phone the role and status wrap under the name) with initials, name, email, role and status: "Aktivní", "Čeká na první přihlášení" (never signed in) or "Deaktivován". Your own row is marked "Vy" and has no actions.
+- "Přidat uživatele" dialog: E-mail, Jméno, Role (Čtenář, Editor, Správce, each with a one-line hint), Zrušit / Přidat. After saving, a note says to tell the person to sign in with the Google account of that address.
+- A menu on each other row: change the role (Čtenář / Editor / Správce), "Deaktivovat" (confirmation: the person is signed out everywhere at once) or "Aktivovat", and, for an account that never signed in, "Odebrat" (confirmation, for good). The last active admin cannot lose the role or be deactivated; the API refuses and the screen shows the message.
 
 ### 3.9 States and shared rules
 
@@ -352,7 +358,7 @@ REST API under the `/api/v1` prefix, JSON, with an OpenAPI description at `/api/
 | `POST /inventories/{id}/items/{itemId}/move` | move the item to a location of the run (`{locationId, version}`, the item's version) | Write |
 | `POST /inventories/{id}/finish` | `{version, missingItemIds, note?, committee?}`: end the run, mark those still unchecked Nezvěstná | Write |
 | `POST /inventories/{id}/cancel` | `{version}`: end the run as cancelled | Write |
-| `GET /users`, `POST /users`, `PATCH /users/{id}` | list, invite, role, deactivate | Admin |
+| `GET /users`, `POST /users`, `PATCH /users/{id}`, `DELETE /users/{id}` | list, add, role, deactivate, remove one that never signed in | Admin |
 | `GET /audit?entityType=&entityId=` | change history of a record | Admin |
 | `/api/auth/*` | Better Auth: login, Google, password reset | none |
 | `GET /health` | liveness check | none |
@@ -867,7 +873,7 @@ The finished design ([Evidence majetku — UI design](https://claude.ai/artifact
 
 Questions 1–7 change the design the most; the rest can be settled during development. Already decided: the React SPA + Node API stack in TypeScript, and a single-line address field per the UI design.
 
-1. **Login:** Does the company use Google Workspace, and does every user have a company Google account? If so, Google sign-in restricted to the domain is enough, and passwords plus password-reset emails become unnecessary.
+1. ~~**Login:** Does the company use Google Workspace, and does every user have a company Google account?~~ *Decided (2026-12-30):* yes, everyone has a company Google account; people sign in with Google, no passwords or password emails for them (§2).
 2. **Username:** Is it fine for the login name to be the email address?
 3. **Permissions:** May the Write role manage manufacturers, providers, and service order, and archive records — or only Admin?
 4. **Record IDs:** Do you have existing inventory numbers (what format), or should the app generate them (LOC-001, INV-0001, SUP-001)? Can an ID change later? *Decided (2026-10)*: items are numbered INV-0001, INV-0002... with no centre or accounting number in the code; the accounting number is the external ID `Účetnictví` (`<centre>-<number>`).
