@@ -39,10 +39,12 @@ export function createUserRepository(db: DbExecutor) {
 
     /**
      * A user with no account yet: the first Google sign-in with this address links one. The email
-     * is expected lower-cased (the shared schema does it), like Better Auth stores it.
+     * is expected lower-cased (the shared schema does it), like Better Auth stores it. The admin
+     * vouches for the address, so it is stored as verified: Better Auth links a Google account only
+     * to a user with a verified email (`account_not_linked` otherwise).
      */
     async create(input: NewUser): Promise<User> {
-      const [row] = await db.insert(user).values(input).returning();
+      const [row] = await db.insert(user).values({ ...input, emailVerified: true }).returning();
       return { ...row!, signedIn: false };
     },
 
