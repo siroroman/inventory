@@ -32,7 +32,7 @@ SECRET_GOOGLE=google-client-secret  # setup-google.sh
 
 # Google sign-in (deploy/README.md, "Google sign-in"). The OAuth client ID is public (it is in every
 # sign-in link); empty = Google sign-in off. Set it only once setup-google.sh has stored the secret.
-GOOGLE_CLIENT_ID=""
+GOOGLE_CLIENT_ID="779820306157-bu07sf91eqdvb5e1h0m81su0uk5dftgj.apps.googleusercontent.com"
 
 # Local port of the Cloud SQL Auth Proxy (5432 is the local dev database); PROXY_PORT=... overrides it.
 PROXY_PORT="${PROXY_PORT:-5433}"
